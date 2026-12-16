@@ -75,6 +75,7 @@ export function ExtrasPanel({
   const [lines, setLines] = useState<OutsideLine[]>(() => [emptyOutsideLine()]);
   // 시트에서 올린 임시 사진. 저장의 photoIds 로 붙인다 (DEC-086)
   const [photos, setPhotos] = useState<MealPhoto[]>([]);
+  const [uploading, setUploading] = useState(false);
 
   function reset() {
     setProduct(null);
@@ -251,10 +252,16 @@ export function ExtrasPanel({
           />
         )}
         {outside || product ? (
-          <MealPhotos photos={photos} edit={{ recordId: null, onChange: setPhotos }} />
+          <MealPhotos
+            photos={photos}
+            edit={{ recordId: null, onChange: setPhotos, onBusy: setUploading }}
+          />
         ) : null}
-        <Button onClick={save} disabled={outside ? outsideLinesProblem(lines) !== null : !product}>
-          저장
+        <Button
+          onClick={save}
+          disabled={uploading || (outside ? outsideLinesProblem(lines) !== null : !product)}
+        >
+          {uploading ? '사진 올리는 중…' : '저장'}
         </Button>
       </Dialog>
     </Section>

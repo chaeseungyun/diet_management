@@ -46,6 +46,8 @@ export function MealPhotos({
     /** 저장된 '먹었음' 기록의 id. 없으면 임시 사진으로 올린다 */
     recordId: string | null;
     onChange: (next: MealPhoto[]) => void;
+    /** 올리기·지우기가 진행 중인지. 부모가 그동안 저장을 막는다(올리는 중에 저장하면 그 사진이 기록에 붙지 않는다) */
+    onBusy?: (busy: boolean) => void;
   };
   /** 오늘 화면 카드용 작은 썸네일 */
   compact?: boolean;
@@ -54,13 +56,24 @@ export function MealPhotos({
   const { status, run, set } = useStatus();
   const input = useRef<HTMLInputElement>(null);
   const [viewing, setViewing] = useState<MealPhoto | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusyState] = useState(false);
+  const setBusy = (b: boolean) => {
+    setBusyState(b);
+    edit?.onBusy?.(b);
+  };
   // 올리는 중인 사진의 미리보기(휴대폰에 있는 파일을 바로 보여 준다)
   const [pending, setPending] = useState<{ key: number; url: string }[]>([]);
   const pendingRef = useRef(pending);
   pendingRef.current = pending;
+  const alive = useRef(true);
   // 올리는 중에 화면을 떠나면 미리보기 주소를 놓아준다
-  useEffect(() => () => pendingRef.current.forEach((p) => URL.revokeObjectURL(p.url)), []);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+      pendingRef.current.forEach((p) => URL.revokeObjectURL(p.url));
+    };
+  }, []);
 
   // 보관 기간이 지난 자리는 장수에 세지 않는다(서버와 같은 기준)
   const room = PHOTO_MAX_PER_RECORD - photos.filter((p) => !p.expired).length;
@@ -84,6 +97,8 @@ export function MealPhotos({
     setBusy(true);
     try {
       for (const [i, original] of picked.entries()) {
+        // 화면을 떠났으면 임시 사진은 붙일 기록이 없다. 남은 장은 올리지 않는다
+        if (!alive.current && !edit.recordId) return;
         const file = await shrinkPhoto(original);
         // 줄인 뒤에 잰다: 10 MB 넘는 원본도 줄어들면 올릴 수 있다
         if (file.size > PHOTO_MAX_UPLOAD_BYTES) {
@@ -100,6 +115,11 @@ export function MealPhotos({
             : '사진을 올렸어요',
           { messages: { PAYLOAD_TOO_LARGE: '사진 한 장은 10 MB까지 올릴 수 있어요.' } },
         );
+        if (!alive.current && !saved.mealRecordId) {
+          // 올리는 사이 화면을 떠났다: 24시간 정리를 기다리지 않고 바로 지운다
+          discardDraftPhotos([saved]);
+          return;
+        }
         // 한 장씩 반영한다: 중간에 실패해도 올라간 사진은 화면에 남는다
         next = [...next, saved];
         edit.onChange(next);

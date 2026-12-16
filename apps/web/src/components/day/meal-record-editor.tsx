@@ -131,7 +131,10 @@ export function MealRecordEditor({
   );
   const [picker, setPicker] = useState(false);
   const [templatePicker, setTemplatePicker] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [saving, setBusy] = useState(false);
+  // 사진을 올리는 중에는 저장을 막는다: 그 사진이 photoIds 에 실리지 않아 기록에 붙지 않는다
+  const [uploading, setUploading] = useState(false);
+  const busy = saving || uploading;
   const [conflict, setConflict] = useState(false);
   const [planDialog, setPlanDialog] = useState(false);
   // 기록 취소(미기록으로 되돌림)는 한 번 더 묻는다
@@ -659,6 +662,7 @@ export function MealRecordEditor({
                 photos={photos}
                 edit={{
                   recordId: eaten ? record.id : null,
+                  onBusy: setUploading,
                   onChange: (next) => {
                     setPhotos(next);
                     // 저장된 기록의 사진은 바로 반영되므로 오늘 화면도 새로 받는다
@@ -690,7 +694,7 @@ export function MealRecordEditor({
       {editing && !eaten ? (
         <div className="flex flex-col gap-1">
           <Button size="lg" onClick={() => save('eaten')} disabled={busy || eatenBlocked}>
-            먹었음으로 저장
+            {uploading ? '사진 올리는 중…' : '먹었음으로 저장'}
           </Button>
           {eatenBlockedReason ? (
             <p className="text-xs text-muted-foreground">{eatenBlockedReason}</p>
@@ -701,7 +705,7 @@ export function MealRecordEditor({
       {eaten && dirty ? (
         <div className="flex flex-col gap-1">
           <Button size="lg" onClick={() => save('eaten')} disabled={busy || eatenBlocked}>
-            변경 사항 저장
+            {uploading ? '사진 올리는 중…' : '변경 사항 저장'}
           </Button>
           <p className="text-xs text-muted-foreground">
             {eatenBlockedReason ??
