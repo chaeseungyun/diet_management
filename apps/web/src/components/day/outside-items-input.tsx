@@ -14,8 +14,18 @@ const FIELDS = [
 ] as const;
 type NutritionKey = (typeof FIELDS)[number][0];
 
-/** 식단 외 식사의 메뉴 한 줄 초안 (DEC-103). 빈 칸은 미상(null), 0 은 확인된 0 */
-export type OutsideLine = { key: string; name: string } & { [K in NutritionKey]: string };
+/**
+ * 식단 외 식사의 메뉴 한 줄 초안 (DEC-103). 빈 칸은 미상(null), 0 은 확인된 0.
+ * ai: AI 추정 초안으로 채운 줄이면 그때의 값(DEC-106). 화면에 표시하지 않고 저장할 때 출처와
+ * '고쳤는지'를 실어 보내는 데만 쓴다. edited 는 이미 저장된 줄이 고쳐진 줄이었는지다.
+ */
+export type OutsideLine = { key: string; name: string } & { [K in NutritionKey]: string } & {
+  ai?: { base: string; edited: boolean };
+};
+
+/** 줄의 내용(이름·값)을 한 문자열로. AI 초안을 고쳤는지 견주는 데 쓴다 */
+const lineContent = (l: OutsideLine): string =>
+  JSON.stringify([l.name.trim(), ...FIELDS.map(([k]) => l[k].trim())]);
 
 let seq = 0;
 export function emptyOutsideLine(): OutsideLine {
@@ -26,15 +36,51 @@ export function emptyOutsideLine(): OutsideLine {
 /** 저장된 줄에서 초안을 만든다. 줄이 없으면 빈 줄 하나로 시작한다 */
 export function outsideLinesFrom(items: Schemas['OutsideItemDto'][]): OutsideLine[] {
   if (items.length === 0) return [emptyOutsideLine()];
-  return items.map((i) => ({
-    key: i.id,
-    name: i.name,
-    kcal: i.nutrition.kcal?.toString() ?? '',
-    carbG: i.nutrition.carbG?.toString() ?? '',
-    proteinG: i.nutrition.proteinG?.toString() ?? '',
-    fatG: i.nutrition.fatG?.toString() ?? '',
-  }));
+  return items.map((i) => {
+    const line: OutsideLine = {
+      key: i.id,
+      name: i.name,
+      kcal: i.nutrition.kcal?.toString() ?? '',
+      carbG: i.nutrition.carbG?.toString() ?? '',
+      proteinG: i.nutrition.proteinG?.toString() ?? '',
+      fatG: i.nutrition.fatG?.toString() ?? '',
+    };
+    // 다시 저장해도 출처가 남게 들고 있는다
+    return i.source === 'ai_estimate'
+      ? { ...line, ai: { base: lineContent(line), edited: i.aiEdited } }
+      : line;
+  });
 }
+
+/** AI 추정 결과(`POST /ai/meal-estimate`)로 초안 줄을 만든다. 추정하지 못한 칸(null)은 빈 칸으로 둔다 */
+export function outsideLinesFromEstimate(items: Schemas['EstimatedItemDto'][]): OutsideLine[] {
+  return items.map((i) => {
+    const line: OutsideLine = {
+      ...emptyOutsideLine(),
+      name: i.name,
+      kcal: i.kcal?.toString() ?? '',
+      carbG: i.carbG?.toString() ?? '',
+      proteinG: i.proteinG?.toString() ?? '',
+      fatG: i.fatG?.toString() ?? '',
+    };
+    return { ...line, ai: { base: lineContent(line), edited: false } };
+  });
+}
+
+/** 다시 추정할 때 보내는 지금 폼의 줄. 이름이 있고 값이 올바른 줄만 */
+export function outsideLinesForRetry(lines: OutsideLine[]) {
+  return filled(lines)
+    .filter((l) => l.name.trim() !== '' && FIELDS.every(([k]) => validNumber(l[k])))
+    .map((l) => ({
+      name: l.name.trim(),
+      kcal: num(l.kcal),
+      carbG: num(l.carbG),
+      proteinG: num(l.proteinG),
+      fatG: num(l.fatG),
+    }));
+}
+
+const num = (s: string): number | null => (s.trim() === '' ? null : Number(s));
 
 const isBlank = (l: OutsideLine) =>
   l.name.trim() === '' && FIELDS.every(([k]) => l[k].trim() === '');
@@ -73,8 +119,6 @@ export function outsideLinesProblem(lines: OutsideLine[]): string | null {
   return null;
 }
 
-const num = (s: string): number | null => (s.trim() === '' ? null : Number(s));
-
 /** 요청 본문의 outsideItems */
 export function outsideLinesBody(lines: OutsideLine[]) {
   return filled(lines).map((l) => ({
@@ -83,6 +127,10 @@ export function outsideLinesBody(lines: OutsideLine[]) {
     carbG: num(l.carbG),
     proteinG: num(l.proteinG),
     fatG: num(l.fatG),
+    // 출처는 AI 초안 줄에만 싣는다. 초안에서 달라졌으면 고친 줄이다 (DEC-106)
+    ...(l.ai
+      ? { source: 'ai_estimate' as const, aiEdited: l.ai.edited || lineContent(l) !== l.ai.base }
+      : {}),
   }));
 }
 
@@ -158,8 +206,7 @@ export function OutsideItemsInput({
         </Button>
       ) : null}
       <p className="text-xs text-muted-foreground">
-        영양은 직접 입력합니다. 비운 칸은 &apos;미확인&apos; 으로 남고 메뉴 이름으로 자동 계산하지
-        않습니다.
+        비운 칸은 &apos;미확인&apos; 으로 남습니다. 메뉴 이름만으로 영양을 자동 계산하지 않습니다.
       </p>
     </div>
   );

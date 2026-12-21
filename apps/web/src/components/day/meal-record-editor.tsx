@@ -23,6 +23,7 @@ import {
   type OutsideLine,
 } from './outside-items-input';
 import { MealPhotos, discardDraftPhotos, type MealPhoto } from './meal-photos';
+import { MealEstimate } from './meal-estimate';
 import { depletionChangeText } from '@/lib/stock';
 import { cn } from '@/lib/utils';
 
@@ -134,7 +135,10 @@ export function MealRecordEditor({
   const [saving, setBusy] = useState(false);
   // 사진을 올리는 중에는 저장을 막는다: 그 사진이 photoIds 에 실리지 않아 기록에 붙지 않는다
   const [uploading, setUploading] = useState(false);
-  const busy = saving || uploading;
+  // 사진으로 채우는 중에도 막는다: 그 사이 저장하면 늦게 온 결과가 저장된 폼을 덮는다 (DEC-110)
+  const [estimating, setEstimating] = useState(false);
+  const busy = saving || uploading || estimating;
+  const busyLabel = uploading ? '사진 올리는 중…' : estimating ? '사진 읽는 중…' : null;
   const [conflict, setConflict] = useState(false);
   const [planDialog, setPlanDialog] = useState(false);
   // 기록 취소(미기록으로 되돌림)는 한 번 더 묻는다
@@ -332,6 +336,36 @@ export function MealRecordEditor({
   }
 
   const totals = record.nutrition;
+  // 사진 영역. 식단 외 식사에서는 '사진으로 채우기' 가 바로 아래 오도록 메뉴 위에, 내 식품에서는 맨 아래에 둔다.
+  // key 가 같아 유형을 바꿔 자리가 옮겨져도 올리는 중인 사진(컴포넌트 상태)이 유지된다
+  const photoSection = (
+    <div
+      key="photos"
+      className={cn(
+        'flex flex-col gap-2',
+        kind === 'outside' ? null : 'border-t border-border pt-3',
+      )}
+    >
+      <h3 className="text-sm font-medium">사진</h3>
+      <MealPhotos
+        photos={photos}
+        edit={{
+          recordId: eaten ? record.id : null,
+          onBusy: setUploading,
+          onChange: (next) => {
+            setPhotos(next);
+            // 저장된 기록의 사진은 바로 반영되므로 오늘 화면도 새로 받는다
+            if (eaten) router.refresh();
+          },
+        }}
+      />
+      {eaten && photos.length > 0 ? (
+        <p className="text-xs text-muted-foreground">
+          &apos;안 먹음&apos; 으로 바꾸거나 기록을 취소하면 사진도 지워집니다.
+        </p>
+      ) : null}
+    </div>
+  );
   const eatenDisabled = busy || eaten || (editing && eatenBlocked);
   const hint = eaten
     ? "먹었음으로 기록됨. 내용을 고치면 아래 '변경 사항 저장' 으로 반영됩니다. '안 먹음' 으로 바꾸면 뺐던 양을 되돌립니다."
@@ -513,11 +547,16 @@ export function MealRecordEditor({
                 <p className="mt-0.5 text-xs text-muted-foreground">
                   {eaten
                     ? '고치면 아래 "변경 사항 저장" 으로 반영됩니다.'
-                    : '내 식품은 남은 양에서 빼고, 식단 외 식사는 메뉴명·영양을 직접 적습니다(곁들인 내 식품만 뺍니다).'}
+                    : '내 식품은 남은 양에서 빼고, 식단 외 식사는 메뉴명·영양을 적습니다(곁들인 내 식품만 뺍니다).'}
                 </p>
               </div>
               {!eaten ? (
-                <Button variant="ghost" className="h-8 px-2 text-xs" onClick={cancelEditing}>
+                <Button
+                  variant="ghost"
+                  className="h-8 shrink-0 px-2 text-xs"
+                  disabled={estimating}
+                  onClick={cancelEditing}
+                >
                   닫기
                 </Button>
               ) : null}
@@ -539,9 +578,11 @@ export function MealRecordEditor({
                   type="button"
                   role="radio"
                   aria-checked={kind === value}
+                  // 채우는 중에 유형을 바꾸면 결과를 받을 칸이 사라진다
+                  disabled={estimating}
                   onClick={() => setKind(value)}
                   className={cn(
-                    'h-8 rounded-md text-xs font-medium transition-colors',
+                    'h-8 rounded-md text-xs font-medium transition-colors disabled:opacity-50',
                     kind === value
                       ? 'bg-card text-foreground shadow-xs'
                       : 'text-muted-foreground hover:text-foreground',
@@ -552,6 +593,16 @@ export function MealRecordEditor({
               ))}
             </div>
 
+            {kind === 'outside' ? photoSection : null}
+            {kind === 'outside' ? (
+              <MealEstimate
+                photos={photos}
+                lines={lines}
+                onFill={setLines}
+                disabled={saving || uploading}
+                onBusy={setEstimating}
+              />
+            ) : null}
             {kind === 'outside' ? (
               <OutsideItemsInput lines={lines} onChange={setLines} idPrefix="o" />
             ) : null}
@@ -656,26 +707,7 @@ export function MealRecordEditor({
                 </div>
               </div>
             ))}
-            <div className="flex flex-col gap-2 border-t border-border pt-3">
-              <h3 className="text-sm font-medium">사진</h3>
-              <MealPhotos
-                photos={photos}
-                edit={{
-                  recordId: eaten ? record.id : null,
-                  onBusy: setUploading,
-                  onChange: (next) => {
-                    setPhotos(next);
-                    // 저장된 기록의 사진은 바로 반영되므로 오늘 화면도 새로 받는다
-                    if (eaten) router.refresh();
-                  },
-                }}
-              />
-              {eaten && photos.length > 0 ? (
-                <p className="text-xs text-muted-foreground">
-                  &apos;안 먹음&apos; 으로 바꾸거나 기록을 취소하면 사진도 지워집니다.
-                </p>
-              ) : null}
-            </div>
+            {kind === 'home' ? photoSection : null}
             {eaten ? (
               <p className="text-xs text-muted-foreground">
                 실제 합계:{' '}
@@ -694,7 +726,7 @@ export function MealRecordEditor({
       {editing && !eaten ? (
         <div className="flex flex-col gap-1">
           <Button size="lg" onClick={() => save('eaten')} disabled={busy || eatenBlocked}>
-            {uploading ? '사진 올리는 중…' : '먹었음으로 저장'}
+            {busyLabel ?? '먹었음으로 저장'}
           </Button>
           {eatenBlockedReason ? (
             <p className="text-xs text-muted-foreground">{eatenBlockedReason}</p>
@@ -705,7 +737,7 @@ export function MealRecordEditor({
       {eaten && dirty ? (
         <div className="flex flex-col gap-1">
           <Button size="lg" onClick={() => save('eaten')} disabled={busy || eatenBlocked}>
-            {uploading ? '사진 올리는 중…' : '변경 사항 저장'}
+            {busyLabel ?? '변경 사항 저장'}
           </Button>
           <p className="text-xs text-muted-foreground">
             {eatenBlockedReason ??

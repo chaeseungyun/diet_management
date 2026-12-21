@@ -22,6 +22,7 @@ import {
   type OutsideLine,
 } from './outside-items-input';
 import { MealPhotos, discardDraftPhotos, type MealPhoto } from './meal-photos';
+import { MealEstimate } from './meal-estimate';
 import { MealSocial, type RecordSocial } from '@/components/friends/meal-social';
 
 type Record = Schemas['MealRecordDto'];
@@ -62,6 +63,7 @@ export function ExtrasPanel({
   }, [initialOpen]);
 
   function close() {
+    // 사진으로 채우는 중에 닫으면 늦게 온 결과는 버린다(MealEstimate 가 화면을 떠난 것을 안다)
     // 저장하지 않고 닫으면 올려 둔 임시 사진을 지운다
     discardDraftPhotos(photos);
     setPhotos([]);
@@ -76,6 +78,9 @@ export function ExtrasPanel({
   // 시트에서 올린 임시 사진. 저장의 photoIds 로 붙인다 (DEC-086)
   const [photos, setPhotos] = useState<MealPhoto[]>([]);
   const [uploading, setUploading] = useState(false);
+  // 사진으로 채우는 중에는 저장·유형 전환을 막는다 (DEC-110)
+  const [estimating, setEstimating] = useState(false);
+  const [saving, setSaving] = useState(false);
 
   function reset() {
     setProduct(null);
@@ -101,6 +106,7 @@ export function ExtrasPanel({
             ? [{ productId: product.id, quantity: quantity === '' ? null : Number(quantity), unit }]
             : [],
         };
+    setSaving(true);
     try {
       await run(
         () =>
@@ -115,8 +121,20 @@ export function ExtrasPanel({
       router.refresh();
     } catch {
       // 배너
+    } finally {
+      setSaving(false);
     }
   }
+
+  // 사진 영역. 식단 외 식사에서는 '사진으로 채우기' 바로 위에, 내 식품에서는 수량 아래에 둔다.
+  // key 가 같아 유형을 바꿔 자리가 옮겨져도 올리는 중인 사진이 유지된다
+  const photoSection = (
+    <MealPhotos
+      key="photos"
+      photos={photos}
+      edit={{ recordId: null, onChange: setPhotos, onBusy: setUploading }}
+    />
+  );
 
   async function remove(id: string) {
     try {
@@ -183,6 +201,7 @@ export function ExtrasPanel({
           <Button
             variant={outside ? 'outline' : 'default'}
             className="h-8 flex-1 text-xs"
+            disabled={estimating}
             onClick={() => setOutside(false)}
           >
             내 식품
@@ -195,6 +214,16 @@ export function ExtrasPanel({
             식단 외 식사
           </Button>
         </div>
+        {outside ? photoSection : null}
+        {outside ? (
+          <MealEstimate
+            photos={photos}
+            lines={lines}
+            onFill={setLines}
+            disabled={uploading || saving}
+            onBusy={setEstimating}
+          />
+        ) : null}
         {outside ? (
           <>
             <OutsideItemsInput lines={lines} onChange={setLines} idPrefix="extra" />
@@ -251,17 +280,17 @@ export function ExtrasPanel({
             }}
           />
         )}
-        {outside || product ? (
-          <MealPhotos
-            photos={photos}
-            edit={{ recordId: null, onChange: setPhotos, onBusy: setUploading }}
-          />
-        ) : null}
+        {!outside && product ? photoSection : null}
         <Button
           onClick={save}
-          disabled={uploading || (outside ? outsideLinesProblem(lines) !== null : !product)}
+          disabled={
+            uploading ||
+            estimating ||
+            saving ||
+            (outside ? outsideLinesProblem(lines) !== null : !product)
+          }
         >
-          {uploading ? '사진 올리는 중…' : '저장'}
+          {uploading ? '사진 올리는 중…' : estimating ? '사진 읽는 중…' : '저장'}
         </Button>
       </Dialog>
     </Section>

@@ -249,14 +249,15 @@ TARGET_DB=diet_restore_test ./scripts/restore.sh backups/diet-<stamp>.sql.gz.age
 - 완료(차단, DEC-097): 스키마·환경 변수 변경 없음. 친구 ⋮ 에서 차단, 공유 설정 '차단한 사람' 에서 해제.
 - 다음: 단계 6 식사 사진 AI 추정 → §10-4.
 
-## 10-4. 단계 6 상태 (2026-12-21)
+## 10-4. 단계 6 상태 (2026-12-22)
 
 - 착수 전 사용자가 한 일: Max 플랜 API 크레딧을 individual 조직에 연결, 로컬용 API 키 발급(`apps/api/.env`). 전용 워크스페이스는 individual 조직에 없어 만들지 않았다(DEC-108 보완).
 - 완료(6a, DEC-109): `ai_estimate` 마이그레이션(`ai_usages`, `users.ai_consent_at`, `meal_outside_items.source`·`ai_edited` — 컬럼·테이블 추가뿐이라 기존 데이터에 영향 없음, API 컨테이너 시작 때 `migrate deploy` 로 적용), 환경 변수 6개(`ANTHROPIC_API_KEY`·`AI_*`, 비우면 기능이 꺼진 채로 부팅), API `GET /ai/status`·`PUT /ai/consent`·`POST /ai/meal-estimate`, 기록 저장의 `outsideItems[].source`·`aiEdited`, 매일 정리의 AI 사용량 정리. 단위 122건·e2e 178건, `pnpm typecheck`·`pnpm format:check` 통과.
-- 실제 연결 확인(2026-12-21, 로컬 키, Opus 5.5 `low`): 글만 3.8초·$0.012, 음식 없는 그림 1장 1.9초·$0.020. 실제 음식 사진으로는 아직 돌리지 않았다.
-- 배포 전 할 일: 운영용 키를 발급해 VM 의 `deploy/.env` 에 `ANTHROPIC_API_KEY` 추가(비워 두면 기능이 꺼진 채로 뜬다). VM 에서 `api.anthropic.com` 으로 나가는 HTTPS 가 되는지는 첫 호출로 확인한다. 웹 화면(6b)이 없으므로 지금 배포해도 사용자에게 보이는 변화는 없다.
-- 남은 것: 계량 표본 10~15끼 평가(`eval:meal`, effort·채택 기준·Haiku 비교), 6b 웹 화면(S-12·S-13 '사진으로 채우기', 동의 시트, 설정 스위치), 운영 키, 키 만료일 기록(§9).
-- 로컬 참고: `apps/api/.env` 의 VAPID 값이 일부만 채워져 있으면(공개키·개인키·주소 중 하나라도 비면) API 가 `Invalid environment: VAPID_…` 로 뜨지 않는다. 연결 확인·평가 스크립트는 푸시 설정을 보지 않으므로 그 상태에서도 돈다.
+- 실제 연결 확인(2026-12-21, 로컬 키, Opus 5.5 `low`): 글만 3.8초·$0.012, 음식 없는 그림 1장 1.9초·$0.020. 2026-12-22 에 화면에서 실제 음식 사진(비빔밥 1장)으로 3번 호출: 첫 추정 2.9초, 설명을 붙인 다시 추정까지 정상.
+- 완료(6b, DEC-110): 웹 화면 — S-12·S-13 '사진으로 채우기', 안내·동의 시트, 다시 추정, 설정 S-75(`/settings/ai`). 스키마·환경 변수 변경 없음. 개발용 Next rewrite 프록시의 제한 시간을 90초로 늘렸다(`next.config.ts` `experimental.proxyTimeout`, 기본 30초가 `AI_TIMEOUT_MS` 60초보다 짧았다). 운영은 Caddy 가 `/api/*` 를 API 로 바로 보내므로 해당 없다.
+- 배포 전 할 일: 운영용 키를 발급해 VM 의 `deploy/.env` 에 `ANTHROPIC_API_KEY` 추가(비워 두면 기능이 꺼진 채로 뜬다). VM 에서 `api.anthropic.com` 으로 나가는 HTTPS 가 되는지는 첫 호출로 확인한다. 키를 넣기 전에는 '사진으로 채우기' 버튼과 설정 바로가기가 보이지 않으므로 그 상태로 배포하면 사용자에게 보이는 변화는 없다.
+- 남은 것: 계량 표본 10~15끼 평가(`eval:meal`, effort·채택 기준·Haiku 비교), 운영 키, 키 만료일 기록(§9), 배포 뒤 아이폰 실기기 확인(사진 올리기 → 채우기 → 저장).
+- 로컬 참고: `apps/api/.env` 의 VAPID 값이 일부만 채워져 있으면(공개키·개인키·주소 중 하나라도 비면) API 가 `Invalid environment: VAPID_…` 로 뜨지 않는다. 연결 확인·평가 스크립트는 푸시 설정을 보지 않으므로 그 상태에서도 돈다. `.env` 를 고치지 않고 화면을 띄워 보려면 API 를 시작하는 셸에서만 `VAPID_PUBLIC_KEY`·`VAPID_PRIVATE_KEY` 를 임시 키 쌍으로 준다(프로세스 환경 변수가 `.env` 보다 먼저다).
 
 ## 11. 단계 0 상태 (2026-11-05)
 

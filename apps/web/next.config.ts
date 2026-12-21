@@ -12,6 +12,10 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   // next dev 가 AGENTS.md 를 만들지 않게 한다. AI 지침은 저장소 루트 CLAUDE.md 가 맡는다
   agentRules: false,
+  experimental: {
+    // rewrite 프록시의 기본 제한은 30초다. 식사 사진 AI 추정(AI_TIMEOUT_MS 기본 60초)이 그 전에 끊기지 않게 한다
+    proxyTimeout: 90_000,
+  },
   async headers() {
     return [
       {
