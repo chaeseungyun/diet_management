@@ -21,6 +21,7 @@ import { MaintenanceModule } from './maintenance/maintenance.module';
 import { PhotosModule } from './photos/photos.module';
 import { SharingModule } from './sharing/sharing.module';
 import { ProfileModule } from './profile/profile.module';
+import { AiModule } from './ai/ai.module';
 
 @Module({})
 export class AppModule {
@@ -53,6 +54,8 @@ export class AppModule {
         // 단계 4 끼니 공유 (DEC-066·090)
         SharingModule,
         ProfileModule,
+        // 단계 6 식사 사진 AI 추정 (DEC-105~108)
+        AiModule,
       ],
       controllers: [HealthController],
     };

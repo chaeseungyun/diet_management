@@ -33,6 +33,7 @@ import {
   MEAL_STATUSES,
   NAME_MAX_LENGTH,
   OUTSIDE_ITEMS_MAX,
+  OUTSIDE_ITEM_SOURCES,
   OUTSIDE_NUTRITION_MAX,
   PLAN_TYPES,
   STOCK_UNITS,
@@ -41,6 +42,7 @@ import {
   type MealKind,
   type MealSlot,
   type MealStatus,
+  type OutsideItemSource,
   type PlanType,
   type StockUnit,
 } from '@diet/shared';
@@ -107,6 +109,21 @@ export class OutsideItemInputDto {
   @Min(0)
   @Max(OUTSIDE_NUTRITION_MAX)
   fatG?: number | null;
+
+  /**
+   * AI 추정 초안으로 채운 줄이면 'ai_estimate' (DEC-106). 직접 적은 줄은 보내지 않는다.
+   * 화면이 알려 주는 값을 그대로 적어 두는 기록용이며 합계·통계는 출처와 무관하다
+   */
+  @ApiPropertyOptional({ enum: OUTSIDE_ITEM_SOURCES, nullable: true })
+  @IsOptional()
+  @IsIn(OUTSIDE_ITEM_SOURCES)
+  source?: OutsideItemSource | null;
+
+  /** AI 초안의 이름이나 값을 고쳐서 저장했는가. source 가 없으면 무시한다 */
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsBoolean()
+  aiEdited?: boolean;
 }
 
 /** 상태 설정 요청 (D-04). 델타가 아니라 최종 상태를 보낸다 */
@@ -280,6 +297,16 @@ export class OutsideItemDto {
   @ApiProperty({ type: NutritionValuesDto })
   nutrition!: NutritionValuesDto;
 
+  /**
+   * 'ai_estimate' = AI 초안으로 채운 줄, null = 직접 입력 (DEC-106).
+   * 화면에 표시하지 않는다. 기록을 고쳐 다시 저장할 때 그대로 돌려보내 출처를 잃지 않게 하려고 싣는다
+   */
+  @ApiProperty({ enum: OUTSIDE_ITEM_SOURCES, nullable: true })
+  source!: OutsideItemSource | null;
+
+  @ApiProperty()
+  aiEdited!: boolean;
+
   static from(i: MealOutsideItem): OutsideItemDto {
     return {
       id: i.id,
@@ -290,6 +317,8 @@ export class OutsideItemDto {
         proteinG: num(i.proteinG),
         fatG: num(i.fatG),
       },
+      source: i.source,
+      aiEdited: i.aiEdited,
     };
   }
 }

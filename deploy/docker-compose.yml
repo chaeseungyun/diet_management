@@ -42,6 +42,13 @@ services:
       NOTIFICATIONS_ENABLED: ${NOTIFICATIONS_ENABLED:-false}
       # 식사 사진 (DEC-069·086). 컨테이너 안 경로이며 아래 volumes 로 VM 폴더에 연결된다
       PHOTOS_DIR: /app/data/photos
+      # 식사 사진 AI 추정 (단계 6, DEC-108). 키를 비우면 기능이 꺼진 채로 뜬다. 키는 비밀이다
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      AI_MEAL_MODEL: ${AI_MEAL_MODEL:-}
+      AI_MEAL_EFFORT: ${AI_MEAL_EFFORT:-}
+      AI_MONTHLY_BUDGET_USD: ${AI_MONTHLY_BUDGET_USD:-}
+      AI_DAILY_LIMIT_PER_USER: ${AI_DAILY_LIMIT_PER_USER:-}
+      AI_TIMEOUT_MS: ${AI_TIMEOUT_MS:-}
       # DEV_LOGIN_ENABLED 는 운영에 넣지 않는다(켜져 있으면 API 가 부팅을 거부한다, DEC-067)
     volumes:
       # VM 의 ~/diet/data/photos. 컨테이너를 새로 만들어도 사진이 남는다. 컨테이너는 uid 1000(node)으로 쓰므로

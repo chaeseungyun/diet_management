@@ -101,6 +101,8 @@ model User {
   statusMessage   String?         @map("status_message")
   /// 프로필 사진 id (DEC-104). 파일은 PHOTOS_DIR/<userId>/avatar/<id>.jpg 와 _t.jpg, 만료 없음. null = 사진 없음
   avatarId        String?         @map("avatar_id") @db.Uuid
+  /// 식사 사진 AI 추정에 동의한 시각 (DEC-106). null = 동의하지 않음(철회 포함). 동의해야 추정을 쓸 수 있다
+  aiConsentAt     DateTime?       @map("ai_consent_at") @db.Timestamptz(6)
 
   goals                  GoalHistory[]
   products               Product[]
@@ -124,6 +126,7 @@ model User {
   mealReactions          MealReaction[]
   mealComments           MealComment[]
   commentLikes           CommentLike[]
+  aiUsages               AiUsage[]
 
   @@map("users")
 }
@@ -502,17 +505,26 @@ model MealItemSnapshot {
   @@map("meal_item_snapshots")
 }
 
+/// 메뉴 줄의 출처 (DEC-106). 값이 없으면(null) 직접 입력. 화면에는 표시하지 않고 수정률을 재는 데 쓴다
+enum OutsideItemSource {
+  ai_estimate
+}
+
 /// 식단 외 식사(kind=outside)의 메뉴 줄 (DEC-103). 이름과 직접 입력 영양만 담고 재고와 무관하다.
 /// 영양 null = 미상. 기록을 다시 쓰면 줄을 모두 지우고 새로 만든다
 model MealOutsideItem {
-  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  mealRecordId String   @map("meal_record_id") @db.Uuid
+  id           String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  mealRecordId String             @map("meal_record_id") @db.Uuid
   name         String
-  kcal         Decimal? @db.Decimal(12, 3)
-  carbG        Decimal? @map("carb_g") @db.Decimal(12, 3)
-  proteinG     Decimal? @map("protein_g") @db.Decimal(12, 3)
-  fatG         Decimal? @map("fat_g") @db.Decimal(12, 3)
-  sortOrder    Int      @default(0) @map("sort_order")
+  kcal         Decimal?           @db.Decimal(12, 3)
+  carbG        Decimal?           @map("carb_g") @db.Decimal(12, 3)
+  proteinG     Decimal?           @map("protein_g") @db.Decimal(12, 3)
+  fatG         Decimal?           @map("fat_g") @db.Decimal(12, 3)
+  sortOrder    Int                @default(0) @map("sort_order")
+  /// AI 초안으로 채운 줄이면 ai_estimate (DEC-106). 통계·합계는 출처와 무관하게 같은 값으로 센다
+  source       OutsideItemSource?
+  /// AI 초안을 사용자가 고쳐서 저장했는가. source 가 없으면 항상 false
+  aiEdited     Boolean            @default(false) @map("ai_edited")
 
   record MealRecord @relation(fields: [mealRecordId], references: [id], onDelete: Cascade)
 
@@ -546,6 +558,44 @@ model WeightRecord {
 
   @@unique([userId, onDate])
   @@map("weight_records")
+}
+
+/// AI 기능 종류 (DEC-105). 성분표 읽기(단계 5)가 붙으면 값을 더한다
+enum AiFeature {
+  meal_estimate
+}
+
+/// reserved = 호출 전 상한 비용을 잡아 둠, succeeded = 결과를 돌려줌, failed = 결과를 주지 못함(비용이 들었을 수 있다)
+enum AiUsageStatus {
+  reserved
+  succeeded
+  failed
+}
+
+/// AI 호출 사용량 (DEC-108). 호출 전에 상한 비용을 예약하고 끝나면 실제 비용으로 정산한다.
+/// 이번 달 합계(확정 비용 + 진행 중인 예약)가 서버 예산을 넘으면 새 호출을 거부한다. 13개월 뒤 정리 작업이 지운다
+model AiUsage {
+  id           String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId       String        @map("user_id") @db.Uuid
+  feature      AiFeature
+  model        String
+  status       AiUsageStatus @default(reserved)
+  /// 호출 전에 잡아 둔 상한 비용(USD)
+  reservedUsd  Decimal       @map("reserved_usd") @db.Decimal(12, 6)
+  /// 실제 비용(USD). 공급자가 사용량을 알려 준 호출만 값이 있다
+  costUsd      Decimal?      @map("cost_usd") @db.Decimal(12, 6)
+  inputTokens  Int?          @map("input_tokens")
+  outputTokens Int?          @map("output_tokens")
+  latencyMs    Int?          @map("latency_ms")
+  /// 실패 사유(timeout, auth, refusal 등). 성공은 null
+  errorCode    String?       @map("error_code")
+  createdAt    DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@index([createdAt])
+  @@index([userId, createdAt])
+  @@map("ai_usages")
 }
 
 /// 쓰기 요청 멱등성 (NFR-02, erd A5). (user, key) 재전송은 저장된 응답을 돌려준다

@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
+import { AiUsageService } from '../ai/ai-usage.service';
 import { AvatarsService } from '../photos/avatars.service';
 import { PhotosService, type PhotoCleanupResult } from '../photos/photos.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -22,6 +23,7 @@ export class MaintenanceService {
     private readonly stock: StockService,
     private readonly photos: PhotosService,
     private readonly avatars: AvatarsService,
+    private readonly aiUsage: AiUsageService,
   ) {}
 
   @Cron('0 4 * * *', { name: 'daily-cleanup', timeZone: 'Asia/Seoul' })
@@ -41,6 +43,8 @@ export class MaintenanceService {
     photos: PhotoCleanupResult | null;
     /** 안 쓰는 프로필 사진 파일 수 (DEC-104). 실패하면 null */
     avatars: number | null;
+    /** AI 사용량 정리 (DEC-109): 닫지 못한 예약, 보관 기간이 지난 행, 이번 달 지출(USD). 실패하면 null */
+    ai: { abandoned: number; deleted: number; monthUsd: number } | null;
   }> {
     const keys = await this.prisma.idempotencyKey.deleteMany({ where: { expiresAt: { lt: now } } });
     const cutoff = new Date(now.getTime() - DELIVERY_RETENTION_DAYS * 86_400_000);
@@ -60,15 +64,22 @@ export class MaintenanceService {
     } catch (e) {
       this.log.error(`avatar cleanup failed: ${e instanceof Error ? e.message : String(e)}`);
     }
+    let ai: { abandoned: number; deleted: number; monthUsd: number } | null = null;
+    try {
+      ai = await this.aiUsage.cleanup(now);
+    } catch (e) {
+      this.log.error(`ai usage cleanup failed: ${e instanceof Error ? e.message : String(e)}`);
+    }
     const result = {
       idempotencyKeys: keys.count,
       deliveries: deliveries.count,
       alertResets,
       photos,
       avatars,
+      ai,
     };
     this.log.log(
-      `daily cleanup idempotencyKeys=${result.idempotencyKeys} deliveries=${result.deliveries} alertResets=${result.alertResets} photos=${JSON.stringify(photos)} avatars=${avatars}`,
+      `daily cleanup idempotencyKeys=${result.idempotencyKeys} deliveries=${result.deliveries} alertResets=${result.alertResets} photos=${JSON.stringify(photos)} avatars=${avatars} ai=${JSON.stringify(ai)}`,
     );
     return result;
   }

@@ -1,5 +1,6 @@
 import { resolve } from 'node:path';
 import { z } from 'zod';
+import { isKnownAiModel } from '../domain/ai-cost';
 
 /**
  * 환경 변수 검증. 잘못된 값이면 부팅 자체를 실패시켜 운영 중 오동작을 막는다(NFR-05).
@@ -9,6 +10,13 @@ const boolFromString = z
   .enum(['true', 'false', ''])
   .optional()
   .transform((v) => (v === '' || v === undefined ? undefined : v === 'true'));
+
+/** 비어 있으면(docker compose 의 `${VAR:-}`) 기본값을 쓴다 */
+const emptyAsUndefined = (v: unknown) => (v === '' ? undefined : v);
+
+/** 공급자가 받는 effort 값 (DEC-108). 기본 low 로 시작하고 평가에서 조정한다 */
+export const AI_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const;
+export type AiEffort = (typeof AI_EFFORTS)[number];
 
 const schema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
@@ -35,6 +43,23 @@ const schema = z.object({
     .string()
     .optional()
     .transform((v) => v || './data/photos'),
+  /** Anthropic API 키 (단계 6 식사 사진 AI 추정, DEC-108). 비어 있으면 AI 기능이 꺼진다. 비밀 */
+  ANTHROPIC_API_KEY: z.string().optional().default(''),
+  /** 추정에 쓰는 모델. 단가표(domain/ai-cost)에 있는 것만 받는다 */
+  AI_MEAL_MODEL: z.preprocess(emptyAsUndefined, z.string().default('claude-opus-5-5')),
+  AI_MEAL_EFFORT: z.preprocess(emptyAsUndefined, z.enum(AI_EFFORTS).default('low')),
+  /** 서버 전체의 한 달(Asia/Seoul) AI 지출 상한, USD. 예약 포함해서 넘지 못한다 */
+  AI_MONTHLY_BUDGET_USD: z.preprocess(emptyAsUndefined, z.coerce.number().min(0).default(30)),
+  /** 사용자 한 명의 하루 AI 호출 상한(사용자 시간대) */
+  AI_DAILY_LIMIT_PER_USER: z.preprocess(
+    emptyAsUndefined,
+    z.coerce.number().int().min(0).default(20),
+  ),
+  /** 공급자 호출 한 번의 제한 시간(ms). 재시도는 하지 않는다 */
+  AI_TIMEOUT_MS: z.preprocess(
+    emptyAsUndefined,
+    z.coerce.number().int().min(1000).max(300_000).default(60_000),
+  ),
 });
 
 export type Env = z.infer<typeof schema> & {
@@ -45,6 +70,8 @@ export type Env = z.infer<typeof schema> & {
   notificationsEnabled: boolean;
   /** PHOTOS_DIR 의 절대 경로 */
   photosDir: string;
+  /** ANTHROPIC_API_KEY 가 있으면 true */
+  aiEnabled: boolean;
 };
 
 /** base64url 로 인코딩된 바이트 길이 검사 (P-256 공개키 65바이트, 개인키 32바이트) */
@@ -84,6 +111,10 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
   if (env.NOTIFICATIONS_ENABLED && !pushEnabled) {
     throw new Error('Invalid environment: NOTIFICATIONS_ENABLED requires VAPID keys');
   }
+  // 단가표에 없는 모델로는 비용을 계산할 수 없다. 예산 없이 도는 것보다 뜨지 않는 편이 낫다 (DEC-108)
+  if (!isKnownAiModel(env.AI_MEAL_MODEL)) {
+    throw new Error('Invalid environment: AI_MEAL_MODEL is not in the price table');
+  }
   // WEB_ORIGIN은 오리진만 남긴다(경로·슬래시 제거) → Origin 헤더와 그대로 비교
   const webOrigin = new URL(env.WEB_ORIGIN).origin;
   return {
@@ -94,6 +125,7 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
     pushEnabled,
     notificationsEnabled: env.NOTIFICATIONS_ENABLED ?? false,
     photosDir: resolve(env.PHOTOS_DIR),
+    aiEnabled: env.ANTHROPIC_API_KEY !== '',
   };
 }
 

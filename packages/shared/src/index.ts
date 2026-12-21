@@ -144,6 +144,16 @@ export const OUTSIDE_ITEMS_MAX = 20;
 export const OUTSIDE_NUTRITION_MAX = 100000;
 export const NOTE_MAX_LENGTH = 500;
 
+/**
+ * 식사 사진 AI 추정 (단계 6, DEC-106~108).
+ * 메뉴 줄의 출처: 없으면(null) 직접 입력, ai_estimate 는 AI 초안으로 채운 줄. 화면에는 표시하지 않는다.
+ */
+export const OUTSIDE_ITEM_SOURCES = ['ai_estimate'] as const;
+export type OutsideItemSource = (typeof OUTSIDE_ITEM_SOURCES)[number];
+/** 한 번의 추정에 보내는 사진 수 상한(기록당 사진 상한과 같다)과 '다시 추정' 힌트 길이 */
+export const AI_ESTIMATE_MAX_PHOTOS = PHOTO_MAX_PER_RECORD;
+export const AI_HINT_MAX_LENGTH = 200;
+
 /** 멱등성 키 헤더 (api.md §0) */
 export const IDEMPOTENCY_HEADER = 'idempotency-key';
 
@@ -194,6 +204,13 @@ export const ERROR_CODES = [
   'PHOTO_RECORD_LIMIT',
   'PHOTO_RECORD_NOT_EATEN',
   'PHOTO_STORAGE_FULL',
+  // AI 추정 (단계 6, DEC-106~108)
+  'AI_UNAVAILABLE',
+  'AI_CONSENT_REQUIRED',
+  'AI_DAILY_LIMIT',
+  'AI_BUDGET_EXCEEDED',
+  'AI_UPSTREAM',
+  'MEAL_PHOTO_UNREADABLE',
   // 끼니 공유 (DEC-066·090)
   'FRIEND_INVITE_OWN',
   'FRIEND_ALREADY',

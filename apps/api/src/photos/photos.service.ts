@@ -2,7 +2,7 @@ import { Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { Prisma, type User } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import { createReadStream, type ReadStream } from 'node:fs';
-import { mkdir, readdir, rm, stat, statfs, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, readdir, rm, stat, statfs, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import sharp from 'sharp';
 import {
@@ -186,6 +186,38 @@ export class PhotosService {
     const st = await stat(file).catch(() => null);
     if (!st) throw new NotFoundException();
     return { stream: createReadStream(file), length: st.size };
+  }
+
+  /**
+   * AI 추정에 보낼 보관본을 읽는다 (단계 6, DEC-107). 요청한 순서대로 돌려준다.
+   * 하나라도 본인 것이 아니거나 지워졌거나 만료됐으면 404 다(D-06). 임시 사진과 기록에 붙은 사진 모두 된다.
+   */
+  async readForAi(
+    user: User,
+    ids: string[],
+    now: Date = new Date(),
+  ): Promise<{ data: Buffer; width: number; height: number }[]> {
+    if (ids.length === 0) return [];
+    const rows = await this.prisma.mealPhoto.findMany({
+      where: {
+        id: { in: ids },
+        userId: user.id,
+        deletedAt: null,
+        purgedAt: null,
+        expiresAt: { gt: now },
+      },
+      select: { id: true, path: true, width: true, height: true },
+    });
+    const byId = new Map(rows.map((r) => [r.id, r]));
+    const out: { data: Buffer; width: number; height: number }[] = [];
+    for (const id of ids) {
+      const row = byId.get(id.toLowerCase());
+      if (!row) throw new NotFoundException();
+      const data = await readFile(this.abs(row.path)).catch(() => null);
+      if (!data) throw new NotFoundException();
+      out.push({ data, width: row.width, height: row.height });
+    }
+    return out;
   }
 
   /** 사용자 삭제. 만료돼 자리만 남은 사진도 지울 수 있다. 기록의 version·하루 완료는 건드리지 않는다 */

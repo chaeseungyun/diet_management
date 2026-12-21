@@ -10,6 +10,7 @@ import { configureApp } from '../src/app.setup';
 import { loadEnv } from '../src/config/env';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { PUSH_SENDER, type PushSender } from '../src/notifications/push-sender';
+import { MEAL_ESTIMATOR, type MealEstimator } from '../src/ai/meal-estimator';
 
 export const WEB = 'http://localhost:3000';
 
@@ -54,14 +55,18 @@ export function setCookies(res: request.Response): Record<string, string> {
 
 /**
  * e2e 앱. env 로 환경 변수를 덧붙이고(예: VAPID 키), pushSender 로 실제 푸시 발송을 가짜로 바꾼다.
+ * mealEstimator 로 AI 추정기를 가짜로 바꾼다: e2e 는 실제 AI 호출(과금)을 하지 않는다.
  * 스케줄러(@Cron)는 NOTIFICATIONS_ENABLED 가 꺼져 있어 스스로 돌지 않으며, 테스트가 tick 을 직접 부른다.
  */
 export async function createApp(
-  opts: { env?: NodeJS.ProcessEnv; pushSender?: PushSender } = {},
+  opts: { env?: NodeJS.ProcessEnv; pushSender?: PushSender; mealEstimator?: MealEstimator } = {},
 ): Promise<{ app: INestApplication; prisma: PrismaService }> {
   const env = opts.env ? loadEnv({ ...testEnvSource, ...opts.env }) : testEnv;
   let builder = Test.createTestingModule({ imports: [AppModule.forRoot(env)] });
   if (opts.pushSender) builder = builder.overrideProvider(PUSH_SENDER).useValue(opts.pushSender);
+  if (opts.mealEstimator) {
+    builder = builder.overrideProvider(MEAL_ESTIMATOR).useValue(opts.mealEstimator);
+  }
   const moduleRef = await builder.compile();
   const app = moduleRef.createNestApplication({ logger: false });
   configureApp(app, env);

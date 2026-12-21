@@ -77,4 +77,63 @@ describe('loadEnv', () => {
       );
     });
   });
+
+  describe('AI (DEC-108)', () => {
+    it('is off without a key and uses the defaults', () => {
+      const env = loadEnv({ ...base });
+      expect(env.aiEnabled).toBe(false);
+      expect(env.AI_MEAL_MODEL).toBe('claude-opus-5-5');
+      expect(env.AI_MEAL_EFFORT).toBe('low');
+      expect(env.AI_MONTHLY_BUDGET_USD).toBe(30);
+      expect(env.AI_DAILY_LIMIT_PER_USER).toBe(20);
+      expect(env.AI_TIMEOUT_MS).toBe(60_000);
+    });
+
+    it('treats empty values as unset (docker compose passes empty strings)', () => {
+      const env = loadEnv({
+        ...base,
+        ANTHROPIC_API_KEY: '',
+        AI_MEAL_MODEL: '',
+        AI_MEAL_EFFORT: '',
+        AI_MONTHLY_BUDGET_USD: '',
+        AI_DAILY_LIMIT_PER_USER: '',
+        AI_TIMEOUT_MS: '',
+      });
+      expect(env.aiEnabled).toBe(false);
+      expect(env.AI_MEAL_MODEL).toBe('claude-opus-5-5');
+      expect(env.AI_MONTHLY_BUDGET_USD).toBe(30);
+    });
+
+    it('turns on with a key and reads overrides', () => {
+      const env = loadEnv({
+        ...base,
+        ANTHROPIC_API_KEY: 'sk-test',
+        AI_MEAL_MODEL: 'claude-haiku-5-5',
+        AI_MEAL_EFFORT: 'medium',
+        AI_MONTHLY_BUDGET_USD: '2.5',
+        AI_DAILY_LIMIT_PER_USER: '3',
+      });
+      expect(env.aiEnabled).toBe(true);
+      expect(env.AI_MEAL_MODEL).toBe('claude-haiku-5-5');
+      expect(env.AI_MEAL_EFFORT).toBe('medium');
+      expect(env.AI_MONTHLY_BUDGET_USD).toBe(2.5);
+      expect(env.AI_DAILY_LIMIT_PER_USER).toBe(3);
+    });
+
+    it('refuses a model that is not in the price table', () => {
+      expect(() => loadEnv({ ...base, AI_MEAL_MODEL: 'some-other-model' })).toThrow(
+        /AI_MEAL_MODEL/,
+      );
+    });
+
+    it('refuses invalid limits', () => {
+      expect(() => loadEnv({ ...base, AI_MEAL_EFFORT: 'turbo' })).toThrow(/AI_MEAL_EFFORT/);
+      expect(() => loadEnv({ ...base, AI_MONTHLY_BUDGET_USD: '-1' })).toThrow(
+        /AI_MONTHLY_BUDGET_USD/,
+      );
+      expect(() => loadEnv({ ...base, AI_DAILY_LIMIT_PER_USER: '1.5' })).toThrow(
+        /AI_DAILY_LIMIT_PER_USER/,
+      );
+    });
+  });
 });

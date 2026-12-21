@@ -3231,6 +3231,92 @@
           "profile"
         ]
       }
+    },
+    "/api/v1/ai/status": {
+      "get": {
+        "operationId": "AiController_status",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiStatusDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "AI 기능을 쓸 수 있는지, 동의했는지, 오늘 남은 횟수",
+        "tags": [
+          "ai"
+        ]
+      }
+    },
+    "/api/v1/ai/consent": {
+      "put": {
+        "operationId": "AiController_consent",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AiConsentDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiStatusDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "AI 사용 동의·철회 (DEC-106). 동의해야 추정을 쓸 수 있다. 사진이 외부 AI 로 전송되고 결과가 추정값임을 한 번 안내한 뒤 받는다",
+        "tags": [
+          "ai"
+        ]
+      }
+    },
+    "/api/v1/ai/meal-estimate": {
+      "post": {
+        "operationId": "AiController_estimateMeal",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MealEstimateRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MealEstimateResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "식사 사진·설명으로 메뉴 줄 초안 추정. 저장하지 않는다. 503 AI_UNAVAILABLE, 422 AI_CONSENT_REQUIRED·AI_DAILY_LIMIT·AI_BUDGET_EXCEEDED·MEAL_PHOTO_UNREADABLE, 502 AI_UPSTREAM, 남의 사진·지운 사진은 404",
+        "tags": [
+          "ai"
+        ]
+      }
     }
   },
   "info": {
@@ -5404,12 +5490,25 @@
                 "$ref": "#/components/schemas/NutritionValuesDto"
               }
             ]
+          },
+          "source": {
+            "type": "string",
+            "nullable": true,
+            "description": "'ai_estimate' = AI 초안으로 채운 줄, null = 직접 입력 (DEC-106).\n화면에 표시하지 않는다. 기록을 고쳐 다시 저장할 때 그대로 돌려보내 출처를 잃지 않게 하려고 싣는다",
+            "enum": [
+              "ai_estimate"
+            ]
+          },
+          "aiEdited": {
+            "type": "boolean"
           }
         },
         "required": [
           "id",
           "name",
-          "nutrition"
+          "nutrition",
+          "source",
+          "aiEdited"
         ]
       },
       "MealItemDto": {
@@ -6056,6 +6155,18 @@
             "nullable": true,
             "minimum": 0,
             "maximum": 100000
+          },
+          "source": {
+            "type": "string",
+            "nullable": true,
+            "description": "AI 추정 초안으로 채운 줄이면 'ai_estimate' (DEC-106). 직접 적은 줄은 보내지 않는다.\n화면이 알려 주는 값을 그대로 적어 두는 기록용이며 합계·통계는 출처와 무관하다",
+            "enum": [
+              "ai_estimate"
+            ]
+          },
+          "aiEdited": {
+            "type": "boolean",
+            "description": "AI 초안의 이름이나 값을 고쳐서 저장했는가. source 가 없으면 무시한다"
           }
         },
         "required": [
@@ -7513,6 +7624,135 @@
           "isFriend"
         ]
       },
+      "AiStatusDto": {
+        "type": "object",
+        "properties": {
+          "mealEstimate": {
+            "type": "boolean",
+            "description": "식사 추정을 쓸 수 있는 서버인가. false 면 버튼을 보이지 않는다"
+          },
+          "consented": {
+            "type": "boolean",
+            "description": "AI 사용에 동의했는가 (DEC-106). false 면 처음 쓸 때 한 번 안내하고 동의를 받는다"
+          },
+          "consentedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "dailyLimit": {
+            "type": "number",
+            "description": "하루 상한 (사용자 시간대 기준)"
+          },
+          "remainingToday": {
+            "type": "number",
+            "description": "오늘 더 쓸 수 있는 횟수. 기능이 꺼져 있으면 0"
+          }
+        },
+        "required": [
+          "mealEstimate",
+          "consented",
+          "consentedAt",
+          "dailyLimit",
+          "remainingToday"
+        ]
+      },
+      "AiConsentDto": {
+        "type": "object",
+        "properties": {
+          "agreed": {
+            "type": "boolean",
+            "description": "true = 동의, false = 철회. 철회해도 이미 저장한 기록은 그대로다"
+          }
+        },
+        "required": [
+          "agreed"
+        ]
+      },
+      "EstimatedItemDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 100,
+            "example": "김치찌개 1인분"
+          },
+          "kcal": {
+            "type": "number",
+            "nullable": true
+          },
+          "carbG": {
+            "type": "number",
+            "nullable": true
+          },
+          "proteinG": {
+            "type": "number",
+            "nullable": true
+          },
+          "fatG": {
+            "type": "number",
+            "nullable": true
+          }
+        },
+        "required": [
+          "name",
+          "kcal",
+          "carbG",
+          "proteinG",
+          "fatG"
+        ]
+      },
+      "MealEstimateRequestDto": {
+        "type": "object",
+        "properties": {
+          "photoIds": {
+            "description": "`POST /meal-photos` 로 올린 내 사진 id (임시 사진이나 기록에 붙은 사진).\n비우면 hint 만으로 추정한다(이때 hint 필수)",
+            "uniqueItems": true,
+            "maxItems": 5,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "hint": {
+            "type": "string",
+            "description": "덧붙이는 정보(\"밥은 반만 먹었어요\", \"둘이 나눠 먹었어요\"). 사진보다 우선한다",
+            "maxLength": 200
+          },
+          "previousItems": {
+            "description": "'다시 추정' 일 때 지금 폼에 있는 줄. 모델이 이 결과를 고쳐서 전체를 다시 만든다",
+            "maxItems": 20,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EstimatedItemDto"
+            }
+          }
+        },
+        "required": [
+          "photoIds"
+        ]
+      },
+      "MealEstimateResponseDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "description": "메뉴 줄 초안. 저장되지 않는다: 사용자가 확인하고 기록을 저장해야 기록이 된다 (DEC-106)",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EstimatedItemDto"
+            }
+          },
+          "remainingToday": {
+            "type": "number",
+            "description": "이 호출 뒤 오늘 더 쓸 수 있는 횟수"
+          }
+        },
+        "required": [
+          "items",
+          "remainingToday"
+        ]
+      },
       "ErrorFieldDto": {
         "type": "object",
         "properties": {
@@ -7572,6 +7812,12 @@
               "PHOTO_RECORD_LIMIT",
               "PHOTO_RECORD_NOT_EATEN",
               "PHOTO_STORAGE_FULL",
+              "AI_UNAVAILABLE",
+              "AI_CONSENT_REQUIRED",
+              "AI_DAILY_LIMIT",
+              "AI_BUDGET_EXCEEDED",
+              "AI_UPSTREAM",
+              "MEAL_PHOTO_UNREADABLE",
               "FRIEND_INVITE_OWN",
               "FRIEND_ALREADY",
               "FRIEND_INVITE_LIMIT",

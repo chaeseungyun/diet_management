@@ -16,9 +16,12 @@
     "prisma:migrate": "prisma migrate dev",
     "prisma:deploy": "prisma migrate deploy",
     "prisma:verify": "prisma migrate diff --from-url \"$DATABASE_URL\" --to-schema-datamodel prisma/schema.prisma --exit-code",
-    "openapi:export": "nest build && node dist/openapi.js"
+    "openapi:export": "nest build && node dist/openapi.js",
+    "ai:smoke": "tsx scripts/meal-eval.ts --smoke",
+    "eval:meal": "tsx scripts/meal-eval.ts"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "1.23.0",
     "@diet/shared": "workspace:*",
     "@nestjs/common": "^11.1.0",
     "@nestjs/core": "^11.1.0",

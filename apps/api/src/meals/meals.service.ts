@@ -650,6 +650,9 @@ export class MealsService {
           proteinG: dec(i.proteinG ?? null),
           fatG: dec(i.fatG ?? null),
           sortOrder: idx,
+          // 출처는 화면이 알려 준 대로 적어 둔다 (DEC-106). 직접 입력 줄은 null·false
+          source: i.source ?? null,
+          aiEdited: i.source ? i.aiEdited === true : false,
         })),
       });
     }

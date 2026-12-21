@@ -38,6 +38,7 @@ pnpm --filter @diet/web dev                # 웹 :3000   (/api/* 는 :4000 으�
 - 브라우저는 항상 `http://localhost:3000`으로 접근한다. 카카오 리다이렉트 URI도 `http://localhost:3000/api/v1/auth/kakao/callback`이어야 쿠키가 같은 오리진에 설정된다.
 - 카카오 개발자 콘솔: 앱 생성 → 플랫폼 Web `http://localhost:3000` 등록 → 카카오 로그인 활성화 → Redirect URI 위 값 등록 → REST API 키를 `KAKAO_CLIENT_ID`, (보안 탭에서 켰다면) Client Secret을 `KAKAO_CLIENT_SECRET`에. 동의 항목은 닉네임만.
 - Docker Desktop이 있으면 `deploy/docker-compose.yml`로 운영과 같은 구성을 로컬에서 띄울 수 있다(§4). 단계 0 개발 PC에는 Docker가 없어 embedded-postgres로 대체했다(DEC-050).
+- **식사 사진 AI 추정**(단계 6, DEC-108·109): `apps/api/.env` 의 `ANTHROPIC_API_KEY` 가 비어 있으면 기능이 꺼진 채로 뜬다(`GET /ai/status` 가 `mealEstimate=false`). 키를 넣은 뒤 `pnpm --filter @diet/api ai:smoke` 로 연결을 확인한다(실제 호출 2번, 몇 센트). 나머지 값: `AI_MEAL_MODEL`(기본 `claude-opus-5-5`, 단가표 `src/domain/ai-cost.ts` 에 있는 것만 — 없는 모델이면 부팅 거부), `AI_MEAL_EFFORT`(`low`), `AI_MONTHLY_BUDGET_USD`(30), `AI_DAILY_LIMIT_PER_USER`(20), `AI_TIMEOUT_MS`(60000). `pnpm test` 는 가짜 추정기를 써서 키가 없어도 되고 크레딧을 쓰지 않는다. 평가는 `pnpm --filter @diet/api eval:meal`([`meal-photo-ai-plan.md`](meal-photo-ai-plan.md) §9).
 
 ## 3. 검증 명령
 
@@ -158,12 +159,14 @@ TARGET_DB=diet_restore_test ./scripts/restore.sh backups/diet-<stamp>.sql.gz.age
    ```
 3. 백업은 7일 보관이므로 그 뒤에는 어디에도 남지 않는다.
 4. 식사 사진(DEC-086)은 DB 밖 파일이다. 하드 삭제 전에 그 사용자의 폴더를 지운다: `rm -rf ~/diet/data/photos/<user_id>`(프로필 사진 `avatar/` 도 이 폴더 안이라 함께 지워진다, DEC-104). `meal_photos` 행은 `users` 를 참조하므로 2번의 삭제보다 먼저 지워야 한다(다른 사용자 소유 테이블과 같다).
+5. AI 사용량(`ai_usages`, DEC-109)도 `users` 를 참조한다. 2번의 삭제보다 먼저 그 사용자의 행을 지운다(금액 합계가 필요하면 지우기 전에 `SELECT sum(cost_usd)` 를 적어 둔다 — 지우면 이번 달 예산 계산에서도 빠진다).
 
 ## 7. 로그·관찰 (NFR-05)
 
 - 컨테이너 로그는 json-file 드라이버, 파일당 10MB·5개로 순환. `docker compose logs -f api`.
 - API 로그에 개인 식사 내용·토큰·비밀을 남기지 않는다. 로그인 실패는 사유 코드만(`kakao login failed: state_mismatch`).
 - 스케줄러 로그: 알림을 보낸 실행만 `tick claimed=… sent=… retried=… expired=…` 한 줄, 매일 04:00 `daily cleanup idempotencyKeys=… deliveries=… alertResets=… photos={…}`(사진: `drafts` 임시 사진, `retentionDays` 보관 일수, `purged` 만료 파일, `swept` 삭제분, `orphanFiles` 행 없는 파일) 와 `avatars=N`(어느 사용자도 가리키지 않는 프로필 사진 파일 수, DEC-104). 사용자 식사 내용·endpoint·키는 남기지 않는다.
+- AI 추정 로그(DEC-109): 호출마다 `meal estimate status=ok|<사유> model=… photos=N hint=0|1 retry=0|1 in=… out=… usd=… reserved=… ms=…`. 사용자·사진·설명·결과 내용과 키는 남기지 않는다. 공급자 실패는 `meal estimate failed reason=… status=… request=…`(`auth`·`billing`·`bad_request` 는 error). 매일 04:00 정리 로그의 `ai={"abandoned":N,"deleted":N,"monthUsd":X}` 에서 이번 달 지출을 본다(서버 계산값. 실제 청구는 Console 의 Usage). 예산을 넘겨 거부하면 `ai budget exceeded spent=… reserve=… budget=…`(error).
 - 사진 저장 공간 경고(DEC-087, 운영자 알림은 로그뿐이다): `docker compose logs api | grep -i photo` 로 본다. `photo retention below 30 days`(warn) 는 유입이 늘어 보관 일수가 줄었다는 뜻이고, `photo storage full, uploads are refused`·`photo upload refused`(error) 는 보관량이 20 GB 이상이거나 디스크가 80 % 를 넘어 업로드를 막고 있다는 뜻이다. 뒤쪽이면 `df -h`·`du -sh ~/diet/data/photos`·`docker system df` 로 무엇이 찼는지 먼저 본다. 사진 파일을 손으로 지우지 않는다(DB 행과 어긋난다. 행 없는 파일은 정리 작업이 지운다).
 - 확인 항목(주 1회): `df -h`(디스크, 80 % 초과면 정리), `docker stats --no-stream`(메모리, 2GB 기준), `docker compose ps`(재시작 횟수), `/api/v1/health`, 백업 로그, 월 예상 비용(공급자 콘솔). EXT-02 뒤에는 `du -sh data/photos`(사진 예산 20 GB, DEC-069)와 사진 정리 작업 로그(계산된 보관 일수가 30 미만이면 알림)를 추가한다.
 - 메모리 실측(단계 0 완료 조건, 요구사항 §7-5). 2026-11-07 첫 배포 직후, 사용자 0명 유휴 상태의 `docker stats --no-stream`:
@@ -188,12 +191,16 @@ TARGET_DB=diet_restore_test ./scripts/restore.sh backups/diet-<stamp>.sql.gz.age
 | 배포 후 오류 | 이미지 태그, 마이그레이션 로그 | 이전 태그로 롤백(§4). 마이그레이션 실패면 복원 시험 DB에서 재현 |
 | 서버 재시작 후 알림 폭주(단계 2) | `notification_deliveries` 의 `status`·`failure_reason` | 설계상 예약 15분이 지난 알림은 보내지 않고 선점된 pending 은 `expired` 로 바뀐다(DEC-074·075). 발생하면 버그로 기록 |
 | 알림이 안 옴 | S-71 테스트 발송 결과, `notification_deliveries.failure_reason`, API 로그 | `gone 410`: 구독 만료 → 기기에서 알림 다시 켜기. `permanent 403`: VAPID 키 불일치(키를 바꿨는지 확인). `no_subscription`: 활성 구독 없음. 기록 자체가 없으면 설정(시각·쓰는 끼니·식단 끼니 여부)과 `NOTIFICATIONS_ENABLED` 확인 |
+| '사진으로 채우기' 가 실패함(`502 AI_UPSTREAM`) | `docker compose logs api \| grep "meal estimate"` 의 `reason` | `auth`: 키 만료·폐기 → Console 에서 새 키를 발급해 `deploy/.env` 의 `ANTHROPIC_API_KEY` 를 바꾸고 `up -d`. `billing`: 플랜 크레딧 소진 → 다음 달 갱신까지 기능이 멈춘다(자동 충전은 켜지 않는다, DEC-108). `timeout`·`upstream`·`rate_limit`: 공급자 쪽 문제, 잠시 뒤 다시. `bad_request`: 요청 형식 문제 → 버그로 기록. 어느 경우든 직접 입력은 그대로 된다 |
+| '사진으로 채우기' 가 한도로 막힘(`422 AI_BUDGET_EXCEEDED`) | 정리 로그의 `ai=…monthUsd`, `SELECT status, error_code, count(*), sum(cost_usd) FROM ai_usages WHERE created_at >= date_trunc('month', now() AT TIME ZONE 'Asia/Seoul') AT TIME ZONE 'Asia/Seoul' GROUP BY 1, 2` | 실제 사용이 많은 것이면 `AI_MONTHLY_BUDGET_USD` 를 올릴지 판단(크레딧 $100 안에서). `timeout`·`abandoned` 가 많으면 실제보다 크게 잡힌 것이다(응답을 받지 못한 호출은 예약액 전부를 비용으로 본다) → 원인을 먼저 본다 |
 
 ## 9. 비용·도메인 (NFR-06)
 
 - 월 환산 20,000원 상한. 확인 주기: 매월 1일 공급자 청구서 + 도메인 갱신일(연 1회) 캘린더 등록.
 - 실제 금액(2026-11-07): Lightsail 월 12달러 + 도메인 연 11.17달러(월 환산 약 0.93달러) = 월 약 12.93달러. 환율 1,400원이면 약 18,100원으로 상한 안이지만 여유가 2천원 안쪽이라 환율·스냅샷·전송량 초과를 매월 확인한다(DEC-012). 도메인 선결제는 11월 한 달에 몰린다.
 - 도메인 갱신: 자동 갱신 켜기, 만료 30일 전 알림. 등록기관 계정 2단계 인증.
+- AI 추정 비용(DEC-108): Claude Max 플랜의 월 $100 API 크레딧으로 내며 현금 지출이 아니라 위 상한에 넣지 않는다. Console 에 구매 크레딧·자동 충전을 두지 않는다(소진되면 요청이 멈출 뿐 청구되지 않는다). 서버 쪽 상한은 월 $30·사용자당 하루 20회. **구독을 끝내면** 싼 모델로 내리거나(`AI_MEAL_MODEL=claude-haiku-5-5`) 키를 비워 기능을 끈다.
+- API 키(`ANTHROPIC_API_KEY`): 로컬용·운영용을 따로 발급한다. 만료일을 정해 발급했다면 여기에 적는다 — 로컬: (미기록) / 운영: (미발급). 만료 2주 전에 새 키를 발급해 바꾸고 옛 키는 Console 에서 폐기한다. 키가 새면 Console 에서 바로 폐기한다.
 
 ## 10. 단계 1 상태 (2026-11-06)
 
@@ -240,7 +247,16 @@ TARGET_DB=diet_restore_test ./scripts/restore.sh backups/diet-<stamp>.sql.gz.age
 - 보완(DEC-094): 친구에게 공개 중이면 내 기록한 끼니마다 카드 맨 아래에 반응·댓글 줄.
 - 완료(공유-2b, DEC-096): `sharing_notifications` 마이그레이션(알림 enum 값 추가만), 친구 소식 알림(반응·댓글·댓글 좋아요·친구 수락)을 요청에서 바로 발송, 설정 '친구 소식 알림'(기본 켬). 새 환경 변수 없음. VAPID 키가 있으면 `NOTIFICATIONS_ENABLED` 와 관계없이 보내지만, 일시 실패 재시도는 스케줄러가 켜져 있어야 한다.
 - 완료(차단, DEC-097): 스키마·환경 변수 변경 없음. 친구 ⋮ 에서 차단, 공유 설정 '차단한 사람' 에서 해제.
-- 다음: 단계 6 식사 사진 AI 추정(DEC-105~108, 계획 [`meal-photo-ai-plan.md`](meal-photo-ai-plan.md)). 착수 전 사용자가 할 일(Max 플랜 API 크레딧 연결, 전용 워크스페이스·지출 한도 $50·API 키)은 그 문서 §13. 단계 5 LLM 영양성분표 읽기는 보류(DEC-105, 계획 [`llm-label-plan.md`](llm-label-plan.md)). 공유-3 은 보류(DEC-098). 친구 캘린더는 보류(DEC-095). 친구 코드 요청·QR 은 만들지 않는다(DEC-092).
+- 다음: 단계 6 식사 사진 AI 추정 → §10-4.
+
+## 10-4. 단계 6 상태 (2026-12-21)
+
+- 착수 전 사용자가 한 일: Max 플랜 API 크레딧을 individual 조직에 연결, 로컬용 API 키 발급(`apps/api/.env`). 전용 워크스페이스는 individual 조직에 없어 만들지 않았다(DEC-108 보완).
+- 완료(6a, DEC-109): `ai_estimate` 마이그레이션(`ai_usages`, `users.ai_consent_at`, `meal_outside_items.source`·`ai_edited` — 컬럼·테이블 추가뿐이라 기존 데이터에 영향 없음, API 컨테이너 시작 때 `migrate deploy` 로 적용), 환경 변수 6개(`ANTHROPIC_API_KEY`·`AI_*`, 비우면 기능이 꺼진 채로 부팅), API `GET /ai/status`·`PUT /ai/consent`·`POST /ai/meal-estimate`, 기록 저장의 `outsideItems[].source`·`aiEdited`, 매일 정리의 AI 사용량 정리. 단위 122건·e2e 178건, `pnpm typecheck`·`pnpm format:check` 통과.
+- 실제 연결 확인(2026-12-21, 로컬 키, Opus 5.5 `low`): 글만 3.8초·$0.012, 음식 없는 그림 1장 1.9초·$0.020. 실제 음식 사진으로는 아직 돌리지 않았다.
+- 배포 전 할 일: 운영용 키를 발급해 VM 의 `deploy/.env` 에 `ANTHROPIC_API_KEY` 추가(비워 두면 기능이 꺼진 채로 뜬다). VM 에서 `api.anthropic.com` 으로 나가는 HTTPS 가 되는지는 첫 호출로 확인한다. 웹 화면(6b)이 없으므로 지금 배포해도 사용자에게 보이는 변화는 없다.
+- 남은 것: 계량 표본 10~15끼 평가(`eval:meal`, effort·채택 기준·Haiku 비교), 6b 웹 화면(S-12·S-13 '사진으로 채우기', 동의 시트, 설정 스위치), 운영 키, 키 만료일 기록(§9).
+- 로컬 참고: `apps/api/.env` 의 VAPID 값이 일부만 채워져 있으면(공개키·개인키·주소 중 하나라도 비면) API 가 `Invalid environment: VAPID_…` 로 뜨지 않는다. 연결 확인·평가 스크립트는 푸시 설정을 보지 않으므로 그 상태에서도 돈다.
 
 ## 11. 단계 0 상태 (2026-11-05)
 

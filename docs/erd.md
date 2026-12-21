@@ -28,6 +28,7 @@ erDiagram
     User ||--o{ PushSubscription : "푸시 구독"
     User ||--o{ NotificationDelivery : "알림 발송"
     User ||--o{ IdempotencyKey : "멱등성 키"
+    User ||--o{ AiUsage : "AI 호출 사용량 (단계 6)"
 
     Product ||--o{ ProductNutritionVersion : "영양 버전"
     Product ||--o{ Purchase : "구매 대상"
@@ -55,6 +56,7 @@ erDiagram
         string nickname
         string status_message "nullable, 한 줄 (DEC-104)"
         uuid avatar_id "nullable, 프로필 사진 파일 id (DEC-104)"
+        timestamptz ai_consent_at "nullable, 식사 사진 AI 추정 동의 시각 (DEC-106)"
         string timezone "default Asia/Seoul"
         enum[] active_slots "쓰는 끼니, 기본 5개 (D-18)"
         timestamptz created_at
@@ -189,6 +191,8 @@ erDiagram
         numeric protein_g "nullable"
         numeric fat_g "nullable"
         int sort_order
+        enum source "nullable. ai_estimate = AI 초안으로 채운 줄 (DEC-106)"
+        bool ai_edited "AI 초안을 고쳐 저장했는가, 기본 false"
     }
     MealItemSnapshot {
         uuid id PK
@@ -260,6 +264,20 @@ erDiagram
         json payload "푸시 본문. 재시도는 이것을 그대로 보낸다"
         string failure_reason "nullable"
     }
+    AiUsage {
+        uuid id PK
+        uuid user_id FK
+        enum feature "meal_estimate"
+        string model
+        enum status "reserved|succeeded|failed"
+        numeric reserved_usd "호출 전에 잡은 상한 비용"
+        numeric cost_usd "nullable, 정산된 실제 비용"
+        int input_tokens "nullable"
+        int output_tokens "nullable"
+        int latency_ms "nullable"
+        string error_code "nullable, 실패 사유"
+        timestamptz created_at
+    }
     IdempotencyKey {
         uuid id PK
         uuid user_id FK
@@ -272,6 +290,8 @@ erDiagram
 ```
 
 ## 2. 확장 단계 참고 ERD (단계 3 이후, 1차 구현 제외)
+
+> 단계 6(식사 사진 AI 추정, DEC-107·109)은 아래의 `AnalysisJob` 없이 요청 안에서 처리하고, 사용량은 §1 의 `AiUsage`(`ai_usages`, 달러 단위·예약 → 정산)로 구현했다. 아래 그림의 `AnalysisJob`·`AIUsage` 는 작업 큐를 도입할 때의 참고로만 남긴다.
 
 1차 설계가 확장을 막지 않도록만 표시한다. 1차에서는 `ProductNutritionVersion.source`의 `ai_estimate` 값과 아래 테이블이 붙을 자리(`User`, `Product`)만 확보한다.
 
@@ -344,6 +364,8 @@ erDiagram
 | PushSubscription | Web Push 구독 | `endpoint` 유니크. 실패 누적·권한 철회 시 `revoked_at` | FR-09, NFR-05 |
 | NotificationDelivery | 알림 발송 이력·중복 방지 | 발송 시점에 판정해 보낼 때만 생성(DEC-074). (user, type, target_date, target_key, seq) 유니크 선점으로 재시도·재시작·동시 틱 중복 차단. 예약 시각 15분 초과는 `skipped(expired)` | FR-08, FR-09, NFR-05, D-12 |
 | IdempotencyKey | 쓰기 요청 멱등성 | (user, key) 유니크. 같은 키 재전송은 저장된 응답 반환. 만료 후 정리 | NFR-02 |
+| MealOutsideItem | 식단 외 식사의 메뉴 줄(DEC-103) | 이름 + 영양(nullable=미상), 수량 없음, 재고 무관. 기록을 다시 쓰면 줄을 모두 바꾼다. `source`(nullable, `ai_estimate`)·`ai_edited` 는 화면이 알려 준 출처를 적어 둘 뿐 합계·통계와 무관하고 친구 응답에 싣지 않는다(DEC-106·109) | D-19, DEC-103 |
+| AiUsage | AI 호출 사용량(단계 6, DEC-108·109) | 호출 전 `reserved`(상한 비용) → 끝나면 `succeeded`/`failed` 와 실제 비용. 이번 달(Asia/Seoul) 합계 = 정산된 `cost_usd` + 진행 중인 `reserved_usd` 가 서버 예산을 넘으면 새 호출 거부. 하루 횟수는 진행 중이거나 비용이 든 행만 센다. 1시간 넘은 `reserved` 는 정리 작업이 닫고, 400일 뒤 삭제. 추정 결과·사진·설명은 저장하지 않는다 | EXT-02b |
 
 ## 4. 핵심 흐름과 테이블 매핑
 

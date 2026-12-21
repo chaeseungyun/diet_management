@@ -14,5 +14,5 @@
     "isolatedModules": true,
     "types": ["node", "jest"]
   },
-  "include": ["src", "test", "prisma/*.ts"]
+  "include": ["src", "test", "scripts", "prisma/*.ts"]
 }

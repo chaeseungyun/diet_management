@@ -196,6 +196,8 @@ stateDiagram-v2
 
 ## 8. (확장 참고, 1차 구현 금지) AI 작업 (AnalysisJob) — extension-todo.md
 
+> 단계 6(식사 사진 AI 추정)은 이 작업 큐 없이 요청 안에서 처리한다(DEC-107). 저장되는 상태는 사용량 기록 `AiUsage` 하나다(DEC-109): **예약됨**(`reserved`, 호출 전 상한 비용) → **성공**(`succeeded`, 초안을 돌려줌) 또는 **실패**(`failed`, 사유는 `error_code`). 1시간 넘게 예약됨이면 정리 작업이 실패(`abandoned`)로 닫는다. 되돌아가는 전이는 없다. 추정 결과는 저장하지 않으므로 '사용자확인'·'폐기' 상태도 없다 — 초안은 화면에만 있고 사용자가 기록을 저장하면 §1 의 먹었음이 된다. 아래 그림은 작업 큐를 도입할 때의 참고다.
+
 ```mermaid
 stateDiagram-v2
     [*] --> 대기 : 요청 저장 후 작업 ID 반환 (예산 예약 선행, 한도 도달 시 생성 거부 → 직접 입력)
@@ -255,5 +257,7 @@ stateDiagram-v2
 | §5 알림 유형 ①·③·④·⑤ | 식사 체크 / 미기록 재알림 / 소진 / 하루 완료(⑤, DEC-084) (② 외부 사전은 D-19로 폐기) | `type`: meal_check / unrecorded_remind / stock_depletion / day_complete |
 | §6 영양 출처 | 표시값 / 직접 입력 추정 / AI 추정 | `source`: label / manual_estimate / ai_estimate |
 | §8 AnalysisJob | 대기 / 진행 / 성공 / 실패 / 취소 | `status`: pending / running / succeeded / failed / cancelled |
+| §8 AiUsage (단계 6) | 예약됨 / 성공 / 실패 | `status`: reserved / succeeded / failed (DEC-109) |
+| §1 식단 외 메뉴 줄 출처 | 직접 입력 / AI 초안 | `MealOutsideItem.source`: null / ai_estimate (DEC-106) |
 
 §3-b 재고 수준(정상·소진임박·소진·음수·예측불가)과 §4 하루 완료의 영양완전/불완전은 저장 컬럼이 아니라 원장 잔량·예측·스냅샷에서 계산하는 파생 상태다.

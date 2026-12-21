@@ -1233,6 +1233,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/ai/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** AI 기능을 쓸 수 있는지, 동의했는지, 오늘 남은 횟수 */
+        get: operations["AiController_status"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai/consent": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** AI 사용 동의·철회 (DEC-106). 동의해야 추정을 쓸 수 있다. 사진이 외부 AI 로 전송되고 결과가 추정값임을 한 번 안내한 뒤 받는다 */
+        put: operations["AiController_consent"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai/meal-estimate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 식사 사진·설명으로 메뉴 줄 초안 추정. 저장하지 않는다. 503 AI_UNAVAILABLE, 422 AI_CONSENT_REQUIRED·AI_DAILY_LIMIT·AI_BUDGET_EXCEEDED·MEAL_PHOTO_UNREADABLE, 502 AI_UPSTREAM, 남의 사진·지운 사진은 404 */
+        post: operations["AiController_estimateMeal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1939,6 +1990,13 @@ export interface components {
             name: string;
             /** @description 직접 입력 영양. null 은 미상 */
             nutrition: components["schemas"]["NutritionValuesDto"];
+            /**
+             * @description 'ai_estimate' = AI 초안으로 채운 줄, null = 직접 입력 (DEC-106).
+             *     화면에 표시하지 않는다. 기록을 고쳐 다시 저장할 때 그대로 돌려보내 출처를 잃지 않게 하려고 싣는다
+             * @enum {string|null}
+             */
+            source: "ai_estimate" | null;
+            aiEdited: boolean;
         };
         MealItemDto: {
             /**
@@ -2126,6 +2184,14 @@ export interface components {
             carbG?: number | null;
             proteinG?: number | null;
             fatG?: number | null;
+            /**
+             * @description AI 추정 초안으로 채운 줄이면 'ai_estimate' (DEC-106). 직접 적은 줄은 보내지 않는다.
+             *     화면이 알려 주는 값을 그대로 적어 두는 기록용이며 합계·통계는 출처와 무관하다
+             * @enum {string|null}
+             */
+            source?: "ai_estimate" | null;
+            /** @description AI 초안의 이름이나 값을 고쳐서 저장했는가. source 가 없으면 무시한다 */
+            aiEdited?: boolean;
         };
         PutMealRecordDto: {
             /** @enum {string} */
@@ -2594,6 +2660,47 @@ export interface components {
             /** @description 지금 친구인가. 같은 친구가 있을 뿐인 사람은 false */
             isFriend: boolean;
         };
+        AiStatusDto: {
+            /** @description 식사 추정을 쓸 수 있는 서버인가. false 면 버튼을 보이지 않는다 */
+            mealEstimate: boolean;
+            /** @description AI 사용에 동의했는가 (DEC-106). false 면 처음 쓸 때 한 번 안내하고 동의를 받는다 */
+            consented: boolean;
+            /** Format: date-time */
+            consentedAt: string | null;
+            /** @description 하루 상한 (사용자 시간대 기준) */
+            dailyLimit: number;
+            /** @description 오늘 더 쓸 수 있는 횟수. 기능이 꺼져 있으면 0 */
+            remainingToday: number;
+        };
+        AiConsentDto: {
+            /** @description true = 동의, false = 철회. 철회해도 이미 저장한 기록은 그대로다 */
+            agreed: boolean;
+        };
+        EstimatedItemDto: {
+            /** @example 김치찌개 1인분 */
+            name: string;
+            kcal: number | null;
+            carbG: number | null;
+            proteinG: number | null;
+            fatG: number | null;
+        };
+        MealEstimateRequestDto: {
+            /**
+             * @description `POST /meal-photos` 로 올린 내 사진 id (임시 사진이나 기록에 붙은 사진).
+             *     비우면 hint 만으로 추정한다(이때 hint 필수)
+             */
+            photoIds: string[];
+            /** @description 덧붙이는 정보("밥은 반만 먹었어요", "둘이 나눠 먹었어요"). 사진보다 우선한다 */
+            hint?: string;
+            /** @description '다시 추정' 일 때 지금 폼에 있는 줄. 모델이 이 결과를 고쳐서 전체를 다시 만든다 */
+            previousItems?: components["schemas"]["EstimatedItemDto"][];
+        };
+        MealEstimateResponseDto: {
+            /** @description 메뉴 줄 초안. 저장되지 않는다: 사용자가 확인하고 기록을 저장해야 기록이 된다 (DEC-106) */
+            items: components["schemas"]["EstimatedItemDto"][];
+            /** @description 이 호출 뒤 오늘 더 쓸 수 있는 횟수 */
+            remainingToday: number;
+        };
         ErrorFieldDto: {
             field: string;
             rule: string;
@@ -2601,7 +2708,7 @@ export interface components {
         ErrorDto: {
             statusCode: number;
             /** @enum {string} */
-            code: "BAD_REQUEST" | "UNAUTHENTICATED" | "FORBIDDEN" | "NOT_FOUND" | "CONFLICT" | "VALIDATION_FAILED" | "PAYLOAD_TOO_LARGE" | "SERVICE_UNAVAILABLE" | "INTERNAL" | "CSRF_REJECTED" | "IDEMPOTENCY_KEY_REUSED" | "FUTURE_DATE" | "UNIT_LABEL_REQUIRED" | "UNIT_NOT_ALLOWED" | "STOCK_UNIT_LOCKED" | "UNIT_SETTINGS_IN_USE" | "PRODUCT_ARCHIVED" | "PRODUCT_IN_TEMPLATE" | "PRODUCT_NOT_STOCK_TRACKED" | "NUTRITION_MISSING" | "PURCHASE_NOT_ORDERED" | "TEMPLATE_REQUIRED" | "TEMPLATE_ARCHIVED" | "TEMPLATE_IN_PLAN" | "RECORD_CONFLICT" | "EMPTY_HOME_MEAL" | "OUTSIDE_MENU_REQUIRED" | "QUANTITY_REQUIRED" | "DAY_HAS_UNRECORDED" | "BEFORE_SIGNUP" | "PHOTO_UNSUPPORTED" | "PHOTO_DAILY_LIMIT" | "PHOTO_RECORD_LIMIT" | "PHOTO_RECORD_NOT_EATEN" | "PHOTO_STORAGE_FULL" | "FRIEND_INVITE_OWN" | "FRIEND_ALREADY" | "FRIEND_INVITE_LIMIT" | "FRIEND_LIMIT" | "COMMENT_LIMIT" | "WEIGHT_EXISTS" | "NOTIFY_TIME_REQUIRED" | "PUSH_ENDPOINT_INVALID" | "PUSH_NOT_CONFIGURED";
+            code: "BAD_REQUEST" | "UNAUTHENTICATED" | "FORBIDDEN" | "NOT_FOUND" | "CONFLICT" | "VALIDATION_FAILED" | "PAYLOAD_TOO_LARGE" | "SERVICE_UNAVAILABLE" | "INTERNAL" | "CSRF_REJECTED" | "IDEMPOTENCY_KEY_REUSED" | "FUTURE_DATE" | "UNIT_LABEL_REQUIRED" | "UNIT_NOT_ALLOWED" | "STOCK_UNIT_LOCKED" | "UNIT_SETTINGS_IN_USE" | "PRODUCT_ARCHIVED" | "PRODUCT_IN_TEMPLATE" | "PRODUCT_NOT_STOCK_TRACKED" | "NUTRITION_MISSING" | "PURCHASE_NOT_ORDERED" | "TEMPLATE_REQUIRED" | "TEMPLATE_ARCHIVED" | "TEMPLATE_IN_PLAN" | "RECORD_CONFLICT" | "EMPTY_HOME_MEAL" | "OUTSIDE_MENU_REQUIRED" | "QUANTITY_REQUIRED" | "DAY_HAS_UNRECORDED" | "BEFORE_SIGNUP" | "PHOTO_UNSUPPORTED" | "PHOTO_DAILY_LIMIT" | "PHOTO_RECORD_LIMIT" | "PHOTO_RECORD_NOT_EATEN" | "PHOTO_STORAGE_FULL" | "AI_UNAVAILABLE" | "AI_CONSENT_REQUIRED" | "AI_DAILY_LIMIT" | "AI_BUDGET_EXCEEDED" | "AI_UPSTREAM" | "MEAL_PHOTO_UNREADABLE" | "FRIEND_INVITE_OWN" | "FRIEND_ALREADY" | "FRIEND_INVITE_LIMIT" | "FRIEND_LIMIT" | "COMMENT_LIMIT" | "WEIGHT_EXISTS" | "NOTIFY_TIME_REQUIRED" | "PUSH_ENDPOINT_INVALID" | "PUSH_NOT_CONFIGURED";
             message: string;
             fields?: components["schemas"]["ErrorFieldDto"][];
         };
@@ -4706,6 +4813,71 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    AiController_status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiStatusDto"];
+                };
+            };
+        };
+    };
+    AiController_consent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AiConsentDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiStatusDto"];
+                };
+            };
+        };
+    };
+    AiController_estimateMeal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MealEstimateRequestDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MealEstimateResponseDto"];
+                };
             };
         };
     };

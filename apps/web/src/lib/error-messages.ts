@@ -51,6 +51,14 @@ export const ERROR_MESSAGES = {
   PHOTO_STORAGE_FULL:
     '사진 저장 공간이 가득 차서 지금은 올릴 수 없어요. 기록은 사진 없이 저장할 수 있어요.',
 
+  AI_UNAVAILABLE: '지금은 사진으로 채우기를 쓸 수 없어요. 직접 적는 것은 그대로 할 수 있어요.',
+  AI_CONSENT_REQUIRED: '사진으로 채우려면 먼저 AI 사용에 동의해 주세요.',
+  AI_DAILY_LIMIT: '오늘은 사진으로 채우기를 더 쓸 수 없어요. 직접 적는 것은 그대로 할 수 있어요.',
+  AI_BUDGET_EXCEEDED:
+    '이번 달에는 사진으로 채우기를 더 쓸 수 없어요. 직접 적는 것은 그대로 할 수 있어요.',
+  AI_UPSTREAM: '사진을 읽지 못했어요. 잠시 뒤 다시 하거나 직접 적어 주세요.',
+  MEAL_PHOTO_UNREADABLE: '사진에서 음식을 찾지 못했어요. 다른 사진으로 하거나 직접 적어 주세요.',
+
   FRIEND_INVITE_OWN: '내가 만든 초대 링크예요. 친구에게 보내 주세요.',
   FRIEND_ALREADY: '이미 친구예요.',
   FRIEND_INVITE_LIMIT: '초대 링크는 5개까지 만들 수 있어요. 안 쓰는 링크를 지워 주세요.',
