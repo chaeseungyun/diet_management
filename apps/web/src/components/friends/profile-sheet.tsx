@@ -14,7 +14,7 @@ import { cn } from '@/lib/utils';
 type Profile = Schemas['ProfileDto'];
 
 /** 그 사이 볼 수 없게 된 프로필(친구 끊김·차단·탈퇴)은 404 로 온다 */
-const GONE = { messages: { NOT_FOUND: '지금은 이 프로필을 볼 수 없어요.' } };
+const GONE = { messages: { NOT_FOUND: '지금은 이 프로필을 볼 수 없습니다.' } };
 
 /**
  * 프로필 사진 버튼 + S-87 프로필 보기 시트 (DEC-104).

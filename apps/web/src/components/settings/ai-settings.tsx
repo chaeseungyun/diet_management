@@ -7,7 +7,7 @@ import { Section } from '@/components/shell/page';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { StatusBanner, useStatus } from '@/components/ui/status';
-import { AiConsentNotice } from '@/components/day/meal-estimate';
+import { AiConsentNotice, ESTIMATE_LABEL } from '@/components/day/meal-estimate';
 
 type AiStatus = Schemas['AiStatusDto'];
 
@@ -22,7 +22,7 @@ export function AiSettings({ initial }: { initial: AiStatus }) {
     try {
       const next = await run(
         () => api<AiStatus>('PUT', '/ai/consent', { agreed }),
-        agreed ? '사진으로 채우기를 켰어요' : '사진으로 채우기를 껐어요',
+        agreed ? 'AI 사진 분석을 켰습니다' : 'AI 사진 분석을 껐습니다',
       );
       setAi(next);
     } catch {
@@ -35,24 +35,24 @@ export function AiSettings({ initial }: { initial: AiStatus }) {
   if (!ai.mealEstimate) {
     return (
       <Card className="p-3 text-sm text-muted-foreground">
-        지금은 사진으로 채우기를 쓸 수 없어요. 메뉴와 영양은 직접 적을 수 있어요.
+        지금은 AI 사진 분석을 쓸 수 없습니다. 메뉴와 영양은 직접 적을 수 있습니다.
       </Card>
     );
   }
 
   return (
     <>
-      <Section title="사진으로 메뉴 채우기">
+      <Section title={ESTIMATE_LABEL}>
         <Card className="flex flex-col gap-3 p-3">
           <div className="flex items-center justify-between gap-3">
             <span className="min-w-0">
               <span className="block font-medium">
-                {ai.consented ? '켜져 있어요' : '꺼져 있어요'}
+                {ai.consented ? '켜져 있습니다' : '꺼져 있습니다'}
               </span>
               <span className="block text-xs text-muted-foreground">
                 {ai.consented
-                  ? `오늘 ${ai.remainingToday}번 더 쓸 수 있어요 (하루 ${ai.dailyLimit}번까지).`
-                  : '식단 외 식사·추가 간식에서 올린 사진으로 메뉴와 영양을 채워요.'}
+                  ? `오늘 ${ai.remainingToday}번 더 쓸 수 있습니다 (하루 ${ai.dailyLimit}번까지).`
+                  : '식단 외 식사·추가 간식에서 올린 사진을 AI가 분석해 메뉴 이름과 열량·탄단지를 채웁니다.'}
               </span>
             </span>
             <Button
@@ -67,10 +67,10 @@ export function AiSettings({ initial }: { initial: AiStatus }) {
           <StatusBanner status={status} />
         </Card>
       </Section>
-      <Section title="알아 두세요">
+      <Section title="알아 둘 점">
         <AiConsentNotice showWhereToTurnOff={false} />
         <p className="text-xs text-muted-foreground">
-          끄면 그 뒤로는 사진을 보내지 않아요. 이미 저장한 기록과 영양 값은 그대로 남아요.
+          끄면 그 뒤로는 사진을 보내지 않습니다. 이미 저장한 기록과 영양 값은 그대로 남습니다.
         </p>
       </Section>
     </>

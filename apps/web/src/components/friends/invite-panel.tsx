@@ -45,7 +45,7 @@ export function InvitePanel({ initial }: { initial: Invite[] }) {
       await navigator.clipboard.writeText(inv.url);
       set({ kind: 'saved', message: '링크를 복사했어요' });
     } catch {
-      set({ kind: 'error', message: '복사하지 못했어요. 링크를 길게 눌러 복사해 주세요.' });
+      set({ kind: 'error', message: '복사하지 못했습니다. 링크를 길게 눌러 복사해 주세요.' });
     }
   }
 

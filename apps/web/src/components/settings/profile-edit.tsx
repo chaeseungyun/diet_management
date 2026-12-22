@@ -20,10 +20,10 @@ import { StatusBanner, useStatus } from '@/components/ui/status';
 /** 이 화면에서는 사진 오류를 프로필 사진 말로 안내한다 (DEC-079·104) */
 const ERRORS: ErrorMessageOptions = {
   messages: {
-    PHOTO_DAILY_LIMIT: '오늘은 프로필 사진을 더 바꿀 수 없어요. 내일 다시 해 주세요.',
+    PHOTO_DAILY_LIMIT: '오늘은 프로필 사진을 더 바꿀 수 없습니다. 내일 다시 해 주세요.',
     PHOTO_STORAGE_FULL:
-      '사진 저장 공간이 가득 차서 지금은 사진을 바꿀 수 없어요. 사진 없이 저장할 수 있어요.',
-    PAYLOAD_TOO_LARGE: '사진이 너무 커요. 10 MB까지 올릴 수 있어요.',
+      '사진 저장 공간이 가득 차서 지금은 사진을 바꿀 수 없습니다. 사진 없이 저장할 수 있습니다.',
+    PAYLOAD_TOO_LARGE: '사진이 너무 큽니다. 10 MB까지 올릴 수 있습니다.',
   },
   fields: { nickname: '닉네임', statusMessage: '상태 메시지' },
 };
@@ -76,7 +76,7 @@ export function ProfileEdit({ me: initial }: { me: MeDto }) {
     }
     const file = await shrinkPhoto(original, AVATAR_VIEW_PX);
     if (file.size > PHOTO_MAX_UPLOAD_BYTES) {
-      set({ kind: 'error', message: '사진은 10 MB까지 올릴 수 있어요.' });
+      set({ kind: 'error', message: '사진은 10 MB까지 올릴 수 있습니다.' });
       return;
     }
     clearPicked();

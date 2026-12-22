@@ -167,6 +167,7 @@ TARGET_DB=diet_restore_test ./scripts/restore.sh backups/diet-<stamp>.sql.gz.age
 - API 로그에 개인 식사 내용·토큰·비밀을 남기지 않는다. 로그인 실패는 사유 코드만(`kakao login failed: state_mismatch`).
 - 스케줄러 로그: 알림을 보낸 실행만 `tick claimed=… sent=… retried=… expired=…` 한 줄, 매일 04:00 `daily cleanup idempotencyKeys=… deliveries=… alertResets=… photos={…}`(사진: `drafts` 임시 사진, `retentionDays` 보관 일수, `purged` 만료 파일, `swept` 삭제분, `orphanFiles` 행 없는 파일) 와 `avatars=N`(어느 사용자도 가리키지 않는 프로필 사진 파일 수, DEC-104). 사용자 식사 내용·endpoint·키는 남기지 않는다.
 - AI 추정 로그(DEC-109): 호출마다 `meal estimate status=ok|<사유> model=… photos=N hint=0|1 retry=0|1 in=… out=… usd=… reserved=… ms=…`. 사용자·사진·설명·결과 내용과 키는 남기지 않는다. 공급자 실패는 `meal estimate failed reason=… status=… request=…`(`auth`·`billing`·`bad_request` 는 error). 매일 04:00 정리 로그의 `ai={"abandoned":N,"deleted":N,"monthUsd":X}` 에서 이번 달 지출을 본다(서버 계산값. 실제 청구는 Console 의 Usage). 예산을 넘겨 거부하면 `ai budget exceeded spent=… reserve=… budget=…`(error).
+- AI 추정 지표(DEC-111)는 로그가 아니라 DB 에서 본다 → §7-1.
 - 사진 저장 공간 경고(DEC-087, 운영자 알림은 로그뿐이다): `docker compose logs api | grep -i photo` 로 본다. `photo retention below 30 days`(warn) 는 유입이 늘어 보관 일수가 줄었다는 뜻이고, `photo storage full, uploads are refused`·`photo upload refused`(error) 는 보관량이 20 GB 이상이거나 디스크가 80 % 를 넘어 업로드를 막고 있다는 뜻이다. 뒤쪽이면 `df -h`·`du -sh ~/diet/data/photos`·`docker system df` 로 무엇이 찼는지 먼저 본다. 사진 파일을 손으로 지우지 않는다(DB 행과 어긋난다. 행 없는 파일은 정리 작업이 지운다).
 - 확인 항목(주 1회): `df -h`(디스크, 80 % 초과면 정리), `docker stats --no-stream`(메모리, 2GB 기준), `docker compose ps`(재시작 횟수), `/api/v1/health`, 백업 로그, 월 예상 비용(공급자 콘솔). EXT-02 뒤에는 `du -sh data/photos`(사진 예산 20 GB, DEC-069)와 사진 정리 작업 로그(계산된 보관 일수가 30 미만이면 알림)를 추가한다.
 - 메모리 실측(단계 0 완료 조건, 요구사항 §7-5). 2026-11-07 첫 배포 직후, 사용자 0명 유휴 상태의 `docker stats --no-stream`:
@@ -181,6 +182,64 @@ TARGET_DB=diet_restore_test ./scripts/restore.sh backups/diet-<stamp>.sql.gz.age
 
   유휴 기준이라 실사용·마이그레이션·백업 시점에 다시 재서 비교한다. 2GB 플랜은 여유가 충분하고 Next 정적 내보내기 대안(DEC-010)은 필요 없다.
 
+## 7-1. AI 추정 지표 조회 (DEC-111)
+
+VM 에서 `docker compose -f deploy/docker-compose.yml --env-file deploy/.env exec -T db psql -U diet -d diet` 로 들어가 실행한다(로컬은 `DATABASE_URL` 의 DB). 모두 합계·비율만 내는 조회다. **남의 메뉴 이름·값을 줄 단위로 들여다보는 조회는 그 사용자의 동의 없이 하지 않는다**(안내 문구는 Anthropic 전송까지만 알린다).
+
+- 날짜별 호출 수·성공·다시 추정·설명 붙인 호출·평균 사진 장수·비용·지연(최근 30일):
+
+  ```sql
+  SELECT (created_at AT TIME ZONE 'Asia/Seoul')::date AS day,
+         count(*) AS calls,
+         count(*) FILTER (WHERE status = 'succeeded') AS ok,
+         count(*) FILTER (WHERE is_retry) AS retries,
+         count(*) FILTER (WHERE has_hint) AS with_hint,
+         round(avg(photo_count), 1) AS photos_avg,
+         round(sum(cost_usd), 3) AS usd,
+         round(percentile_cont(0.5) WITHIN GROUP (ORDER BY latency_ms)) AS p50_ms,
+         round(percentile_cont(0.95) WITHIN GROUP (ORDER BY latency_ms)) AS p95_ms
+  FROM ai_usages
+  WHERE created_at > now() - interval '30 days'
+  GROUP BY 1 ORDER BY 1 DESC;
+  ```
+
+- 결과별 호출 수와 비용(실패 사유는 `error_code`):
+
+  ```sql
+  SELECT coalesce(error_code, '(성공)') AS result, count(*) AS calls, round(sum(cost_usd), 3) AS usd
+  FROM ai_usages
+  WHERE created_at > now() - interval '30 days'
+  GROUP BY 1 ORDER BY 2 DESC;
+  ```
+
+- 수정률과 고친 크기. `edited_pct` 는 AI 줄 중 고쳐 저장한 비율, `kcal_shift_avg`·`kcal_shift_pct` 는 열량을 고친 줄에서 "저장한 값 − AI 값"의 평균이다(음수면 AI 가 높게 잡는다는 뜻). 원래 값을 남기기 시작한 뒤(DEC-111)의 줄만 센다:
+
+  ```sql
+  SELECT count(*) AS ai_lines,
+         count(*) FILTER (WHERE ai_edited) AS edited,
+         round(100.0 * count(*) FILTER (WHERE ai_edited) / nullif(count(*), 0), 1) AS edited_pct,
+         count(*) FILTER (WHERE ai_edited AND name <> ai_name) AS renamed,
+         round(avg(kcal - ai_kcal) FILTER (WHERE kcal <> ai_kcal), 0) AS kcal_shift_avg,
+         round(100.0 * avg((kcal - ai_kcal) / nullif(ai_kcal, 0)) FILTER (WHERE kcal <> ai_kcal), 1) AS kcal_shift_pct
+  FROM meal_outside_items
+  WHERE source = 'ai_estimate' AND ai_name IS NOT NULL;
+  ```
+
+- 하루 상한(20회)에 닿은 사용자 수:
+
+  ```sql
+  SELECT (created_at AT TIME ZONE 'Asia/Seoul')::date AS day, count(DISTINCT user_id) AS users_at_limit
+  FROM (
+    SELECT user_id, created_at, count(*) OVER (PARTITION BY user_id, (created_at AT TIME ZONE 'Asia/Seoul')::date) AS n
+    FROM ai_usages
+    WHERE status = 'reserved' OR cost_usd > 0
+  ) t
+  WHERE n >= 20
+  GROUP BY 1 ORDER BY 1 DESC;
+  ```
+
+읽는 법: 수정률이 높고 한쪽으로 치우치면 지시문을 고칠 근거다(고치면 `eval:meal` 을 다시 돌린다). 고치지 않은 줄이 정확하다는 뜻은 아니다 — 눈에 띄게 틀릴 때만 고치기 때문이다. 정확도는 계량 표본 평가로만 잰다. `retries` 가 많으면 첫 결과가 자주 마음에 들지 않는다는 뜻이고, `p95_ms` 가 10초를 넘기 시작하면 진행 문구·작업 큐(DEC-107)를 다시 본다.
+
 ## 8. 장애 대응
 
 | 증상 | 확인 | 조치 |
@@ -191,8 +250,8 @@ TARGET_DB=diet_restore_test ./scripts/restore.sh backups/diet-<stamp>.sql.gz.age
 | 배포 후 오류 | 이미지 태그, 마이그레이션 로그 | 이전 태그로 롤백(§4). 마이그레이션 실패면 복원 시험 DB에서 재현 |
 | 서버 재시작 후 알림 폭주(단계 2) | `notification_deliveries` 의 `status`·`failure_reason` | 설계상 예약 15분이 지난 알림은 보내지 않고 선점된 pending 은 `expired` 로 바뀐다(DEC-074·075). 발생하면 버그로 기록 |
 | 알림이 안 옴 | S-71 테스트 발송 결과, `notification_deliveries.failure_reason`, API 로그 | `gone 410`: 구독 만료 → 기기에서 알림 다시 켜기. `permanent 403`: VAPID 키 불일치(키를 바꿨는지 확인). `no_subscription`: 활성 구독 없음. 기록 자체가 없으면 설정(시각·쓰는 끼니·식단 끼니 여부)과 `NOTIFICATIONS_ENABLED` 확인 |
-| '사진으로 채우기' 가 실패함(`502 AI_UPSTREAM`) | `docker compose logs api \| grep "meal estimate"` 의 `reason` | `auth`: 키 만료·폐기 → Console 에서 새 키를 발급해 `deploy/.env` 의 `ANTHROPIC_API_KEY` 를 바꾸고 `up -d`. `billing`: 플랜 크레딧 소진 → 다음 달 갱신까지 기능이 멈춘다(자동 충전은 켜지 않는다, DEC-108). `timeout`·`upstream`·`rate_limit`: 공급자 쪽 문제, 잠시 뒤 다시. `bad_request`: 요청 형식 문제 → 버그로 기록. 어느 경우든 직접 입력은 그대로 된다 |
-| '사진으로 채우기' 가 한도로 막힘(`422 AI_BUDGET_EXCEEDED`) | 정리 로그의 `ai=…monthUsd`, `SELECT status, error_code, count(*), sum(cost_usd) FROM ai_usages WHERE created_at >= date_trunc('month', now() AT TIME ZONE 'Asia/Seoul') AT TIME ZONE 'Asia/Seoul' GROUP BY 1, 2` | 실제 사용이 많은 것이면 `AI_MONTHLY_BUDGET_USD` 를 올릴지 판단(크레딧 $100 안에서). `timeout`·`abandoned` 가 많으면 실제보다 크게 잡힌 것이다(응답을 받지 못한 호출은 예약액 전부를 비용으로 본다) → 원인을 먼저 본다 |
+| 'AI 사진 분석으로 메뉴 채우기'(AI 추정) 가 실패함(`502 AI_UPSTREAM`) | `docker compose logs api \| grep "meal estimate"` 의 `reason` | `auth`: 키 만료·폐기 → Console 에서 새 키를 발급해 `deploy/.env` 의 `ANTHROPIC_API_KEY` 를 바꾸고 `up -d`. `billing`: 플랜 크레딧 소진 → 다음 달 갱신까지 기능이 멈춘다(자동 충전은 켜지 않는다, DEC-108). `timeout`·`upstream`·`rate_limit`: 공급자 쪽 문제, 잠시 뒤 다시. `bad_request`: 요청 형식 문제 → 버그로 기록. 어느 경우든 직접 입력은 그대로 된다 |
+| 'AI 사진 분석으로 메뉴 채우기'(AI 추정) 가 한도로 막힘(`422 AI_BUDGET_EXCEEDED`) | 정리 로그의 `ai=…monthUsd`, `SELECT status, error_code, count(*), sum(cost_usd) FROM ai_usages WHERE created_at >= date_trunc('month', now() AT TIME ZONE 'Asia/Seoul') AT TIME ZONE 'Asia/Seoul' GROUP BY 1, 2` | 실제 사용이 많은 것이면 `AI_MONTHLY_BUDGET_USD` 를 올릴지 판단(크레딧 $100 안에서). `timeout`·`abandoned` 가 많으면 실제보다 크게 잡힌 것이다(응답을 받지 못한 호출은 예약액 전부를 비용으로 본다) → 원인을 먼저 본다 |
 
 ## 9. 비용·도메인 (NFR-06)
 
@@ -255,6 +314,7 @@ TARGET_DB=diet_restore_test ./scripts/restore.sh backups/diet-<stamp>.sql.gz.age
 - 완료(6a, DEC-109): `ai_estimate` 마이그레이션(`ai_usages`, `users.ai_consent_at`, `meal_outside_items.source`·`ai_edited` — 컬럼·테이블 추가뿐이라 기존 데이터에 영향 없음, API 컨테이너 시작 때 `migrate deploy` 로 적용), 환경 변수 6개(`ANTHROPIC_API_KEY`·`AI_*`, 비우면 기능이 꺼진 채로 부팅), API `GET /ai/status`·`PUT /ai/consent`·`POST /ai/meal-estimate`, 기록 저장의 `outsideItems[].source`·`aiEdited`, 매일 정리의 AI 사용량 정리. 단위 122건·e2e 178건, `pnpm typecheck`·`pnpm format:check` 통과.
 - 실제 연결 확인(2026-12-21, 로컬 키, Opus 5.5 `low`): 글만 3.8초·$0.012, 음식 없는 그림 1장 1.9초·$0.020. 2026-12-22 에 화면에서 실제 음식 사진(비빔밥 1장)으로 3번 호출: 첫 추정 2.9초, 설명을 붙인 다시 추정까지 정상.
 - 완료(6b, DEC-110): 웹 화면 — S-12·S-13 '사진으로 채우기', 안내·동의 시트, 다시 추정, 설정 S-75(`/settings/ai`). 스키마·환경 변수 변경 없음. 개발용 Next rewrite 프록시의 제한 시간을 90초로 늘렸다(`next.config.ts` `experimental.proxyTimeout`, 기본 30초가 `AI_TIMEOUT_MS` 60초보다 짧았다). 운영은 Caddy 가 `/api/*` 를 API 로 바로 보내므로 해당 없다.
+- 완료(DEC-111, 2026-12-22): `ai_metrics` 마이그레이션(`ai_usages.photo_count`·`has_hint`·`is_retry`, `meal_outside_items.ai_name`·`ai_kcal`·`ai_carb_g`·`ai_protein_g`·`ai_fat_g` — 컬럼 추가뿐), 지시문에 사진 여러 장 규칙 한 문장, 지표 조회 §7-1. 환경 변수 변경 없음.
 - 배포 전 할 일: 운영용 키를 발급해 VM 의 `deploy/.env` 에 `ANTHROPIC_API_KEY` 추가(비워 두면 기능이 꺼진 채로 뜬다). VM 에서 `api.anthropic.com` 으로 나가는 HTTPS 가 되는지는 첫 호출로 확인한다. 키를 넣기 전에는 '사진으로 채우기' 버튼과 설정 바로가기가 보이지 않으므로 그 상태로 배포하면 사용자에게 보이는 변화는 없다.
 - 남은 것: 계량 표본 10~15끼 평가(`eval:meal`, effort·채택 기준·Haiku 비교), 운영 키, 키 만료일 기록(§9), 배포 뒤 아이폰 실기기 확인(사진 올리기 → 채우기 → 저장).
 - 로컬 참고: `apps/api/.env` 의 VAPID 값이 일부만 채워져 있으면(공개키·개인키·주소 중 하나라도 비면) API 가 `Invalid environment: VAPID_…` 로 뜨지 않는다. 연결 확인·평가 스크립트는 푸시 설정을 보지 않으므로 그 상태에서도 돈다. `.env` 를 고치지 않고 화면을 띄워 보려면 API 를 시작하는 셸에서만 `VAPID_PUBLIC_KEY`·`VAPID_PRIVATE_KEY` 를 임시 키 쌍으로 준다(프로세스 환경 변수가 `.env` 보다 먼저다).

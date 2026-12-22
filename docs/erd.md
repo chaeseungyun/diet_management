@@ -193,6 +193,8 @@ erDiagram
         int sort_order
         enum source "nullable. ai_estimate = AI 초안으로 채운 줄 (DEC-106)"
         bool ai_edited "AI 초안을 고쳐 저장했는가, 기본 false"
+        string ai_name "nullable, AI 가 처음 준 이름 (DEC-111). null 이 아니면 원래 값이 있는 줄"
+        numeric ai_kcal "nullable, AI 가 처음 준 값. ai_carb_g·ai_protein_g·ai_fat_g 도 같다"
     }
     MealItemSnapshot {
         uuid id PK
@@ -276,6 +278,9 @@ erDiagram
         int output_tokens "nullable"
         int latency_ms "nullable"
         string error_code "nullable, 실패 사유"
+        int photo_count "요청의 사진 장수 (DEC-111)"
+        bool has_hint "설명이 있었는가"
+        bool is_retry "다시 추정이었는가"
         timestamptz created_at
     }
     IdempotencyKey {
@@ -364,7 +369,7 @@ erDiagram
 | PushSubscription | Web Push 구독 | `endpoint` 유니크. 실패 누적·권한 철회 시 `revoked_at` | FR-09, NFR-05 |
 | NotificationDelivery | 알림 발송 이력·중복 방지 | 발송 시점에 판정해 보낼 때만 생성(DEC-074). (user, type, target_date, target_key, seq) 유니크 선점으로 재시도·재시작·동시 틱 중복 차단. 예약 시각 15분 초과는 `skipped(expired)` | FR-08, FR-09, NFR-05, D-12 |
 | IdempotencyKey | 쓰기 요청 멱등성 | (user, key) 유니크. 같은 키 재전송은 저장된 응답 반환. 만료 후 정리 | NFR-02 |
-| MealOutsideItem | 식단 외 식사의 메뉴 줄(DEC-103) | 이름 + 영양(nullable=미상), 수량 없음, 재고 무관. 기록을 다시 쓰면 줄을 모두 바꾼다. `source`(nullable, `ai_estimate`)·`ai_edited` 는 화면이 알려 준 출처를 적어 둘 뿐 합계·통계와 무관하고 친구 응답에 싣지 않는다(DEC-106·109) | D-19, DEC-103 |
+| MealOutsideItem | 식단 외 식사의 메뉴 줄(DEC-103) | 이름 + 영양(nullable=미상), 수량 없음, 재고 무관. 기록을 다시 쓰면 줄을 모두 바꾼다. `ai_name`·`ai_kcal`·`ai_carb_g`·`ai_protein_g`·`ai_fat_g` 는 AI 가 처음 준 이름과 값이며(DEC-111, 화면이 저장 때 함께 보낸다) 있으면 `ai_edited` 는 서버가 그 값과 견주어 정한다. `source`(nullable, `ai_estimate`)·`ai_edited` 는 화면이 알려 준 출처를 적어 둘 뿐 합계·통계와 무관하고 친구 응답에 싣지 않는다(DEC-106·109) | D-19, DEC-103 |
 | AiUsage | AI 호출 사용량(단계 6, DEC-108·109) | 호출 전 `reserved`(상한 비용) → 끝나면 `succeeded`/`failed` 와 실제 비용. 이번 달(Asia/Seoul) 합계 = 정산된 `cost_usd` + 진행 중인 `reserved_usd` 가 서버 예산을 넘으면 새 호출 거부. 하루 횟수는 진행 중이거나 비용이 든 행만 센다. 1시간 넘은 `reserved` 는 정리 작업이 닫고, 400일 뒤 삭제. 추정 결과·사진·설명은 저장하지 않는다 | EXT-02b |
 
 ## 4. 핵심 흐름과 테이블 매핑

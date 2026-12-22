@@ -3,7 +3,13 @@
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { Check, Minus, Plus, Trash2, Undo2 } from 'lucide-react';
-import { PLAN_TYPE_LABELS, formatQuantity, type MealSlot, type StockUnit } from '@diet/shared';
+import {
+  PHOTO_MAX_PER_RECORD,
+  PLAN_TYPE_LABELS,
+  formatQuantity,
+  type MealSlot,
+  type StockUnit,
+} from '@diet/shared';
 import type { Schemas } from '@/lib/api';
 import { api, newIdempotencyKey } from '@/lib/client';
 import { Badge } from '@/components/ui/badge';
@@ -135,10 +141,10 @@ export function MealRecordEditor({
   const [saving, setBusy] = useState(false);
   // 사진을 올리는 중에는 저장을 막는다: 그 사진이 photoIds 에 실리지 않아 기록에 붙지 않는다
   const [uploading, setUploading] = useState(false);
-  // 사진으로 채우는 중에도 막는다: 그 사이 저장하면 늦게 온 결과가 저장된 폼을 덮는다 (DEC-110)
+  // AI 가 사진을 분석해 채우는 중에도 막는다: 그 사이 저장하면 늦게 온 결과가 저장된 폼을 덮는다 (DEC-110)
   const [estimating, setEstimating] = useState(false);
   const busy = saving || uploading || estimating;
-  const busyLabel = uploading ? '사진 올리는 중…' : estimating ? '사진 읽는 중…' : null;
+  const busyLabel = uploading ? '사진 올리는 중…' : estimating ? 'AI 분석 중…' : null;
   const [conflict, setConflict] = useState(false);
   const [planDialog, setPlanDialog] = useState(false);
   // 기록 취소(미기록으로 되돌림)는 한 번 더 묻는다
@@ -336,7 +342,7 @@ export function MealRecordEditor({
   }
 
   const totals = record.nutrition;
-  // 사진 영역. 식단 외 식사에서는 '사진으로 채우기' 가 바로 아래 오도록 메뉴 위에, 내 식품에서는 맨 아래에 둔다.
+  // 사진 영역. 식단 외 식사에서는 AI 추정 버튼이 바로 아래 오도록 메뉴 위에, 내 식품에서는 맨 아래에 둔다.
   // key 가 같아 유형을 바꿔 자리가 옮겨져도 올리는 중인 사진(컴포넌트 상태)이 유지된다
   const photoSection = (
     <div
@@ -346,7 +352,7 @@ export function MealRecordEditor({
         kind === 'outside' ? null : 'border-t border-border pt-3',
       )}
     >
-      <h3 className="text-sm font-medium">사진</h3>
+      <h3 className="text-sm font-medium">사진 (최대 {PHOTO_MAX_PER_RECORD}장)</h3>
       <MealPhotos
         photos={photos}
         edit={{

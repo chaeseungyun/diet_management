@@ -16,7 +16,9 @@ export type RecordSocial = Schemas['RecordSocialDto'];
 type Comment = Schemas['CommentDto'];
 
 /** 볼 수 없게 된 기록(비공개·친구 끊김·미기록으로 되돌림)에 대한 안내 */
-const GONE = { messages: { NOT_FOUND: '지금은 이 끼니를 볼 수 없어요. 화면을 새로 고쳐 주세요.' } };
+const GONE = {
+  messages: { NOT_FOUND: '지금은 이 끼니를 볼 수 없습니다. 화면을 새로 고쳐 주세요.' },
+};
 
 function timeLabel(iso: string): string {
   const d = new Date(iso);

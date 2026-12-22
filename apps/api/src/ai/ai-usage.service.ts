@@ -17,6 +17,13 @@ const ABANDONED_AFTER_MS = 3600_000;
 /** 예약을 줄 세우는 PostgreSQL advisory lock 키(이 용도 하나뿐인 임의의 수) */
 const BUDGET_LOCK_KEY = 6_108_001;
 
+/** 요청의 모양: 사진 장수, 설명이 있었는가, 다시 추정이었는가 (DEC-111). 내용은 담지 않는다 */
+export interface AiRequestShape {
+  photoCount: number;
+  hasHint: boolean;
+  isRetry: boolean;
+}
+
 export type AiSettlement =
   /** 결과를 사용자에게 돌려줌 */
   | { status: 'succeeded'; usage: AiTokenUsage }
@@ -55,6 +62,8 @@ export class AiUsageService {
     feature: AiFeature,
     model: string,
     reservedUsd: number,
+    /** 요청의 모양(장수·여부만, DEC-111). 운영 지표용이며 판정에 쓰지 않는다 */
+    shape: AiRequestShape,
     now: Date = new Date(),
   ): Promise<string> {
     return this.prisma.$transaction(async (tx) => {
@@ -81,6 +90,9 @@ export class AiUsageService {
           model,
           status: 'reserved',
           reservedUsd: new Prisma.Decimal(reservedUsd),
+          photoCount: shape.photoCount,
+          hasHint: shape.hasHint,
+          isRetry: shape.isRetry,
           createdAt: now,
         },
         select: { id: true },

@@ -19,7 +19,7 @@ type ErrorField = { field: string; rule: string };
 
 /**
  * API 오류. status 로 409(충돌)·422(검증)·404 를, code 로 사유를 구분한다 (G-01, G-03, DEC-079).
- * message 는 화면 문구(해요체)이고, 서버의 개발자용 문장은 serverMessage 에만 둔다.
+ * message 는 화면 문구(습니다체)이고, 서버의 개발자용 문장은 serverMessage 에만 둔다.
  */
 export class ApiError extends Error {
   readonly code: ErrorCode;

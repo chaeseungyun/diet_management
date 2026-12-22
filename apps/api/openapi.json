@@ -5473,6 +5473,46 @@
           "unrecordedCount"
         ]
       },
+      "OutsideItemAiOriginalDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "kcal": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 0,
+            "maximum": 100000
+          },
+          "carbG": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 0,
+            "maximum": 100000
+          },
+          "proteinG": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 0,
+            "maximum": 100000
+          },
+          "fatG": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 0,
+            "maximum": 100000
+          }
+        },
+        "required": [
+          "name",
+          "kcal",
+          "carbG",
+          "proteinG",
+          "fatG"
+        ]
+      },
       "OutsideItemDto": {
         "type": "object",
         "properties": {
@@ -5501,6 +5541,16 @@
           },
           "aiEdited": {
             "type": "boolean"
+          },
+          "aiOriginal": {
+            "nullable": true,
+            "description": "AI 가 처음 준 이름과 값 (DEC-111). 화면에 표시하지 않고 다시 저장할 때 그대로 돌려보낸다. 없으면 null",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/OutsideItemAiOriginalDto"
+              }
+            ]
           }
         },
         "required": [
@@ -5508,7 +5558,8 @@
           "name",
           "nutrition",
           "source",
-          "aiEdited"
+          "aiEdited",
+          "aiOriginal"
         ]
       },
       "MealItemDto": {
@@ -6166,7 +6217,17 @@
           },
           "aiEdited": {
             "type": "boolean",
-            "description": "AI 초안의 이름이나 값을 고쳐서 저장했는가. source 가 없으면 무시한다"
+            "description": "AI 초안의 이름이나 값을 고쳐서 저장했는가. source 가 없으면 무시한다.\naiOriginal 을 함께 보내면 서버가 그 값과 견주어 정하므로 이 값은 쓰지 않는다"
+          },
+          "aiOriginal": {
+            "nullable": true,
+            "description": "AI 가 처음 준 이름과 값 (DEC-111). source 가 없으면 무시한다",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/OutsideItemAiOriginalDto"
+              }
+            ]
           }
         },
         "required": [

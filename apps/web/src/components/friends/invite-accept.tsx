@@ -81,7 +81,7 @@ export function InviteAccept({
       friend = await run(
         () => api<Friend>('POST', `/friend-invites/${code}/accept`),
         `${nickname}님과 친구가 됐어요`,
-        { messages: { NOT_FOUND: '이 링크는 더 이상 쓸 수 없어요. 새 링크를 부탁해 주세요.' } },
+        { messages: { NOT_FOUND: '이 링크는 더 이상 쓸 수 없습니다. 새 링크를 부탁해 주세요.' } },
       );
     } catch {
       setBusy(false);

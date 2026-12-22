@@ -1984,6 +1984,13 @@ export interface components {
             /** @description 오늘 이전·오늘의 미기록 활성 슬롯 수. 미래는 null */
             unrecordedCount: number | null;
         };
+        OutsideItemAiOriginalDto: {
+            name: string;
+            kcal: number | null;
+            carbG: number | null;
+            proteinG: number | null;
+            fatG: number | null;
+        };
         OutsideItemDto: {
             /** Format: uuid */
             id: string;
@@ -1997,6 +2004,8 @@ export interface components {
              */
             source: "ai_estimate" | null;
             aiEdited: boolean;
+            /** @description AI 가 처음 준 이름과 값 (DEC-111). 화면에 표시하지 않고 다시 저장할 때 그대로 돌려보낸다. 없으면 null */
+            aiOriginal: components["schemas"]["OutsideItemAiOriginalDto"] | null;
         };
         MealItemDto: {
             /**
@@ -2190,8 +2199,13 @@ export interface components {
              * @enum {string|null}
              */
             source?: "ai_estimate" | null;
-            /** @description AI 초안의 이름이나 값을 고쳐서 저장했는가. source 가 없으면 무시한다 */
+            /**
+             * @description AI 초안의 이름이나 값을 고쳐서 저장했는가. source 가 없으면 무시한다.
+             *     aiOriginal 을 함께 보내면 서버가 그 값과 견주어 정하므로 이 값은 쓰지 않는다
+             */
             aiEdited?: boolean;
+            /** @description AI 가 처음 준 이름과 값 (DEC-111). source 가 없으면 무시한다 */
+            aiOriginal?: components["schemas"]["OutsideItemAiOriginalDto"] | null;
         };
         PutMealRecordDto: {
             /** @enum {string} */

@@ -14,16 +14,19 @@ const FIELDS = [
 ] as const;
 type NutritionKey = (typeof FIELDS)[number][0];
 
+type AiOriginal = Schemas['OutsideItemAiOriginalDto'];
+
 /**
  * 식단 외 식사의 메뉴 한 줄 초안 (DEC-103). 빈 칸은 미상(null), 0 은 확인된 0.
- * ai: AI 추정 초안으로 채운 줄이면 그때의 값(DEC-106). 화면에 표시하지 않고 저장할 때 출처와
- * '고쳤는지'를 실어 보내는 데만 쓴다. edited 는 이미 저장된 줄이 고쳐진 줄이었는지다.
+ * ai: AI 추정 초안으로 채운 줄이면 AI 가 처음 준 이름과 값(DEC-106·111). 화면에 표시하지 않고
+ * 저장할 때 출처와 함께 실어 보낸다 — 고쳤는지는 서버가 이 값과 견주어 정한다.
+ * original 이 없는 것은 원래 값을 남기기 전에 저장된 줄이며, 그때는 저장된 내용(base)과 견주어 화면이 알려 준다.
  */
 export type OutsideLine = { key: string; name: string } & { [K in NutritionKey]: string } & {
-  ai?: { base: string; edited: boolean };
+  ai?: { original: AiOriginal } | { original: null; base: string; edited: boolean };
 };
 
-/** 줄의 내용(이름·값)을 한 문자열로. AI 초안을 고쳤는지 견주는 데 쓴다 */
+/** 줄의 내용(이름·값)을 한 문자열로. 원래 값이 없는 예전 AI 줄을 고쳤는지 견주는 데 쓴다 */
 const lineContent = (l: OutsideLine): string =>
   JSON.stringify([l.name.trim(), ...FIELDS.map(([k]) => l[k].trim())]);
 
@@ -45,10 +48,11 @@ export function outsideLinesFrom(items: Schemas['OutsideItemDto'][]): OutsideLin
       proteinG: i.nutrition.proteinG?.toString() ?? '',
       fatG: i.nutrition.fatG?.toString() ?? '',
     };
-    // 다시 저장해도 출처가 남게 들고 있는다
-    return i.source === 'ai_estimate'
-      ? { ...line, ai: { base: lineContent(line), edited: i.aiEdited } }
-      : line;
+    // 다시 저장해도 출처와 원래 값이 남게 들고 있는다
+    if (i.source !== 'ai_estimate') return line;
+    return i.aiOriginal
+      ? { ...line, ai: { original: i.aiOriginal } }
+      : { ...line, ai: { original: null, base: lineContent(line), edited: i.aiEdited } };
   });
 }
 
@@ -63,7 +67,8 @@ export function outsideLinesFromEstimate(items: Schemas['EstimatedItemDto'][]): 
       proteinG: i.proteinG?.toString() ?? '',
       fatG: i.fatG?.toString() ?? '',
     };
-    return { ...line, ai: { base: lineContent(line), edited: false } };
+    const { name, kcal, carbG, proteinG, fatG } = i;
+    return { ...line, ai: { original: { name, kcal, carbG, proteinG, fatG } } };
   });
 }
 
@@ -127,9 +132,14 @@ export function outsideLinesBody(lines: OutsideLine[]) {
     carbG: num(l.carbG),
     proteinG: num(l.proteinG),
     fatG: num(l.fatG),
-    // 출처는 AI 초안 줄에만 싣는다. 초안에서 달라졌으면 고친 줄이다 (DEC-106)
+    // 출처는 AI 초안 줄에만 싣는다 (DEC-106). 원래 값을 함께 보내면 고쳤는지는 서버가 정한다 (DEC-111)
     ...(l.ai
-      ? { source: 'ai_estimate' as const, aiEdited: l.ai.edited || lineContent(l) !== l.ai.base }
+      ? {
+          source: 'ai_estimate' as const,
+          ...(l.ai.original
+            ? { aiOriginal: l.ai.original }
+            : { aiEdited: l.ai.edited || lineContent(l) !== l.ai.base }),
+        }
       : {}),
   }));
 }

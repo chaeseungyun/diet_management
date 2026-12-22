@@ -97,7 +97,18 @@ export class AiService {
       maxOutputTokens: MEAL_ESTIMATE_MAX_OUTPUT_TOKENS,
     });
     // 한도를 넘으면 여기서 거부된다(AI_DAILY_LIMIT, AI_BUDGET_EXCEEDED). 모델은 부르지 않는다
-    const usageId = await this.usage.reserve(user, 'meal_estimate', model, reservedUsd, now);
+    const usageId = await this.usage.reserve(
+      user,
+      'meal_estimate',
+      model,
+      reservedUsd,
+      {
+        photoCount: input.photos.length,
+        hasHint: Boolean(input.hint),
+        isRetry: Boolean(input.previousItems?.length),
+      },
+      now,
+    );
 
     const started = Date.now();
     let result: MealEstimateResult;

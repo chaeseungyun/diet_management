@@ -116,7 +116,7 @@ DEC-080 계산 규칙(2026-11-12): 소진일 = 필요량을 채우지 못하는 
 | `GET /days?from=&to=` | 캘린더·통계용 날짜별 요약: 완료 여부, 예외 유무, 식단 외 식사 기록 유무(`hasOutside`, D-19), 미기록 수. 활성 슬롯 = 쓰는 끼니 중 계획 있는 슬롯 + 기록된 자유 끼니(D-18) | S-23 |
 | `GET /days/{date}` | 오늘 홈 한 번에: 쓰는 끼니(+기록이 있는 숨긴 끼니, D-18) + 기록 상태, 영양 합계(기록/계획 포함 예상/해당 날짜 목표), 영양 누락 수, 추가 간식, 다음 식사, 체중, 완료 상태, 소진 임박 제품 | S-10. §12 미정(묶음 여부) |
 | `GET /meal-records/{date}/{slot}` | 슬롯 상세. 레코드가 없으면 계산된 계획을 `status=unrecorded`, `version=null`로 반환 | 미래 레코드를 만들지 않음(D-01) |
-| `PUT /meal-records/{date}/{slot}` | **상태 설정** `{status, kind(home|outside), items[{productId, quantity, unit}], outsideItems[{name, kcal?, carbG?, proteinG?, fatG?, source?, aiEdited?}], version}`. `kind=outside` 의 `eaten` 은 `outsideItems` 1~20줄(이름 필수, 없으면 `422 OUTSIDE_MENU_REQUIRED`, DEC-103). 서버가 이전 스냅샷과의 차이로 `consume_reverse(+)` 후 `consume(-)` 생성. 완료된 날이면 `DayCompletion` 해제. 해당 슬롯 pending 알림 `skipped`. 응답에 새 `version`과 `stock_check_needed` 항목 포함 | **확정(D-04, DEC-025)**. 1 트랜잭션, Idempotency-Key, 버전 불일치 `409`. 재고 부족이어도 저장을 막지 않음. `kind=home` 의 `eaten` 은 `items` 1개 이상(빈 식사는 `422`, 안 먹음으로 기록), 조회는 `skipped` 에도 계획 품목을 '예정' 으로 포함(DEC-057) |
+| `PUT /meal-records/{date}/{slot}` | **상태 설정** `{status, kind(home|outside), items[{productId, quantity, unit}], outsideItems[{name, kcal?, carbG?, proteinG?, fatG?, source?, aiEdited?, aiOriginal?{name, kcal, carbG, proteinG, fatG}}], version}`. `kind=outside` 의 `eaten` 은 `outsideItems` 1~20줄(이름 필수, 없으면 `422 OUTSIDE_MENU_REQUIRED`, DEC-103). 서버가 이전 스냅샷과의 차이로 `consume_reverse(+)` 후 `consume(-)` 생성. 완료된 날이면 `DayCompletion` 해제. 해당 슬롯 pending 알림 `skipped`. 응답에 새 `version`과 `stock_check_needed` 항목 포함 | **확정(D-04, DEC-025)**. 1 트랜잭션, Idempotency-Key, 버전 불일치 `409`. 재고 부족이어도 저장을 막지 않음. `kind=home` 의 `eaten` 은 `items` 1개 이상(빈 식사는 `422`, 안 먹음으로 기록), 조회는 `skipped` 에도 계획 품목을 '예정' 으로 포함(DEC-057) |
 | `POST /meal-records/{date}/extra` | 추가 간식 생성 | 같은 날 다건, `id`로 식별(**D-10**) |
 | `PUT /meal-records/{date}/extra/{id}` · `DELETE .../extra/{id}` | 추가 간식 수정·삭제. 삭제 시 차감 전량 복구 | |
 | `GET /days/{date}/completion` | 완료 가능 여부(`canComplete`·`blocker`: future / before_signup / unrecorded), 보이는 끼니 처리 현황(`slots[].counted`), 막는 미기록 식단 끼니 `unrecorded[]`, 막지 않는 미기록 자유 끼니 `unrecordedFree[]`, `nutritionComplete`·`missing` 예측, 현재 완료 | **구현(2026-11-08, DEC-065)**. `GET /days/{date}` 의 `completionCheck` 와 같은 계산. 미기록 자유 끼니는 막지 않음(D-18) |
@@ -189,6 +189,8 @@ DEC-080 계산 규칙(2026-11-12): 소진일 = 필요량을 채우지 못하는 
 - 값이 null 인 칸은 모델이 추정하지 못한 것이다(미상). 서버는 채우지 않는다.
 - `previousItems` 는 '다시 추정' 때 지금 폼의 줄이다. 모델이 `hint` 에 맞춰 전체 줄을 다시 만든다.
 - 초안을 저장할 때 웹은 `outsideItems[]` 의 줄에 `source: 'ai_estimate'` 를, 사용자가 고친 줄에는 `aiEdited: true` 를 싣는다(§8). 서버는 적어 둘 뿐이고 합계·통계·완료 판정은 출처와 무관하다. 소유자 응답 `outsideItems[].source`·`aiEdited` 로 돌려주며 친구 응답에는 없다.
+- AI 가 처음 준 이름과 값은 `aiOriginal` 로 함께 싣는다(DEC-111). 서버는 `source` 가 있는 줄에서만 저장하고(`ai_name`·`ai_kcal`…), 이 값이 오면 `aiEdited` 를 화면 값 대신 "지금 줄이 원래 값과 다른가"로 정한다(고쳤다가 되돌린 줄은 false). 소유자 응답 `outsideItems[].aiOriginal`(없으면 null)로 돌려주고, 웹은 다시 저장할 때 그대로 돌려보낸다. 친구 응답에는 없다.
+- `POST /ai/meal-estimate` 는 요청의 모양(사진 장수·설명 유무·다시 추정 여부)을 `ai_usages` 에 남긴다(DEC-111). 설명 글·사진·결과는 남기지 않는다.
 - 한도: 사용자당 하루 20회(사용자 시간대, 비용이 든 호출만 센다), 서버 전체 월 $30(Asia/Seoul 달, 예약 포함). 값은 환경 변수(`ops.md` §2).
 
 ## 9. 체중 (단계 1) — FR-07, S-50

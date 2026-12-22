@@ -1,5 +1,5 @@
 import { OUTSIDE_ITEMS_MAX, OUTSIDE_NUTRITION_MAX } from '@diet/shared';
-import { normalizeEstimate, type RawMealEstimate } from './meal-estimate';
+import { normalizeEstimate, outsideItemEdited, type RawMealEstimate } from './meal-estimate';
 
 const item = (over: Partial<RawMealEstimate['items'][number]> = {}) => ({
   name: '김치찌개 1인분',
@@ -77,5 +77,25 @@ describe('normalizeEstimate (DEC-106)', () => {
     const out = normalizeEstimate({ foodFound: true, items });
     expect(out).toHaveLength(OUTSIDE_ITEMS_MAX);
     expect(out[0]!.name).toBe('반찬 0');
+  });
+});
+
+describe('outsideItemEdited', () => {
+  const original = { name: '공깃밥 1공기', kcal: 300, carbG: 65, proteinG: 6, fatG: null };
+
+  it('is false when nothing changed, ignoring surrounding spaces and null vs omitted', () => {
+    expect(outsideItemEdited({ ...original }, original)).toBe(false);
+    expect(
+      outsideItemEdited({ name: ' 공깃밥 1공기 ', kcal: 300, carbG: 65, proteinG: 6 }, original),
+    ).toBe(false);
+  });
+
+  it('is true when the name or any value changed', () => {
+    expect(outsideItemEdited({ ...original, name: '공깃밥 반 공기' }, original)).toBe(true);
+    expect(outsideItemEdited({ ...original, kcal: 150 }, original)).toBe(true);
+    // 미상이던 칸을 채웠다 / 있던 값을 지웠다 / 0 은 미상과 다르다
+    expect(outsideItemEdited({ ...original, fatG: 1 }, original)).toBe(true);
+    expect(outsideItemEdited({ ...original, proteinG: null }, original)).toBe(true);
+    expect(outsideItemEdited({ ...original, fatG: 0 }, original)).toBe(true);
   });
 });

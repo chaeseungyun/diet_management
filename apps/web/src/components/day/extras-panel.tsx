@@ -3,7 +3,7 @@
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { Trash2 } from 'lucide-react';
-import { formatQuantity, type StockUnit } from '@diet/shared';
+import { PHOTO_MAX_PER_RECORD, formatQuantity, type StockUnit } from '@diet/shared';
 import type { Schemas } from '@/lib/api';
 import { api, newIdempotencyKey } from '@/lib/client';
 import { Section } from '@/components/shell/page';
@@ -63,7 +63,7 @@ export function ExtrasPanel({
   }, [initialOpen]);
 
   function close() {
-    // 사진으로 채우는 중에 닫으면 늦게 온 결과는 버린다(MealEstimate 가 화면을 떠난 것을 안다)
+    // AI 가 사진을 분석하는 중에 닫으면 늦게 온 결과는 버린다(MealEstimate 가 화면을 떠난 것을 안다)
     // 저장하지 않고 닫으면 올려 둔 임시 사진을 지운다
     discardDraftPhotos(photos);
     setPhotos([]);
@@ -78,7 +78,7 @@ export function ExtrasPanel({
   // 시트에서 올린 임시 사진. 저장의 photoIds 로 붙인다 (DEC-086)
   const [photos, setPhotos] = useState<MealPhoto[]>([]);
   const [uploading, setUploading] = useState(false);
-  // 사진으로 채우는 중에는 저장·유형 전환을 막는다 (DEC-110)
+  // AI 가 사진을 분석하는 중에는 저장·유형 전환을 막는다 (DEC-110)
   const [estimating, setEstimating] = useState(false);
   const [saving, setSaving] = useState(false);
 
@@ -126,14 +126,16 @@ export function ExtrasPanel({
     }
   }
 
-  // 사진 영역. 식단 외 식사에서는 '사진으로 채우기' 바로 위에, 내 식품에서는 수량 아래에 둔다.
+  // 사진 영역. 식단 외 식사에서는 AI 추정 버튼 바로 위에, 내 식품에서는 수량 아래에 둔다.
   // key 가 같아 유형을 바꿔 자리가 옮겨져도 올리는 중인 사진이 유지된다
   const photoSection = (
-    <MealPhotos
-      key="photos"
-      photos={photos}
-      edit={{ recordId: null, onChange: setPhotos, onBusy: setUploading }}
-    />
+    <div key="photos" className="flex flex-col gap-2">
+      <h3 className="text-sm font-medium">사진 (최대 {PHOTO_MAX_PER_RECORD}장)</h3>
+      <MealPhotos
+        photos={photos}
+        edit={{ recordId: null, onChange: setPhotos, onBusy: setUploading }}
+      />
+    </div>
   );
 
   async function remove(id: string) {
@@ -290,7 +292,7 @@ export function ExtrasPanel({
             (outside ? outsideLinesProblem(lines) !== null : !product)
           }
         >
-          {uploading ? '사진 올리는 중…' : estimating ? '사진 읽는 중…' : '저장'}
+          {uploading ? '사진 올리는 중…' : estimating ? 'AI 분석 중…' : '저장'}
         </Button>
       </Dialog>
     </Section>

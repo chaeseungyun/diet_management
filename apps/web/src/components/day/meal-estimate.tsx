@@ -20,6 +20,9 @@ import {
 type AiStatus = Schemas['AiStatusDto'];
 type EstimateResponse = Schemas['MealEstimateResponseDto'];
 
+/** 버튼 이름. 무엇으로(사진) 무엇을(메뉴) 하는지와 AI 가 한다는 것이 누르기 전에 보여야 한다 (DEC-112) */
+export const ESTIMATE_LABEL = 'AI 사진 분석으로 메뉴 채우기';
+
 /** 남은 횟수가 이만큼 이하일 때만 알려 준다 */
 const REMAINING_NOTICE = 3;
 
@@ -30,19 +33,24 @@ const REMAINING_NOTICE = 3;
 export function AiConsentNotice({ showWhereToTurnOff = true }: { showWhereToTurnOff?: boolean }) {
   return (
     <ul className="flex list-disc flex-col gap-1.5 pl-5 text-sm">
-      <li>올린 식사 사진과 덧붙인 설명을 Anthropic 의 AI(Claude)로 보내 메뉴와 영양을 추정해요.</li>
       <li>
-        Anthropic 은 받은 내용을 30일 안에 지우고 AI 학습에 쓰지 않아요. 이용 정책 위반으로
-        판단되거나 법으로 필요한 경우에는 더 오래 보관할 수 있어요.
+        올린 식사 사진과 덧붙인 설명을 Anthropic 의 AI(Claude)로 보내 메뉴와 영양을 추정합니다.
       </li>
-      <li>결과는 추정값이라 실제와 다를 수 있어요. 채워진 값은 저장하기 전에 고칠 수 있어요.</li>
-      {showWhereToTurnOff ? <li>더보기 → AI 사진 추정에서 언제든 끌 수 있어요.</li> : null}
+      <li>
+        Anthropic 은 받은 내용을 30일 안에 지우고 AI 학습에 쓰지 않습니다. 이용 정책 위반으로
+        판단되거나 법으로 필요한 경우에는 더 오래 보관할 수 있습니다.
+      </li>
+      <li>
+        결과는 추정값이라 실제와 다를 수 있습니다. 채워진 값은 저장하기 전에 고칠 수 있습니다.
+      </li>
+      {showWhereToTurnOff ? <li>더보기 → AI 사진 추정에서 언제든 끌 수 있습니다.</li> : null}
     </ul>
   );
 }
 
 /**
- * '사진으로 채우기' (단계 6b, DEC-106·110): 올려 둔 식사 사진으로 메뉴 줄 초안을 채운다.
+ * 'AI 사진 분석으로 메뉴 채우기' (단계 6b, DEC-106·110·112): 올려 둔 식사 사진으로 메뉴 줄 초안을 채운다.
+ * 이 화면의 다른 문구에 맞춰 습니다체로 쓴다.
  * 결과는 폼에만 들어가고, 사용자가 확인한 뒤 기록을 저장해야 기록이 된다.
  * 서버에 기능이 꺼져 있으면(`GET /ai/status` 의 mealEstimate=false) 아무것도 그리지 않는다.
  */
@@ -118,7 +126,11 @@ export function MealEstimate({
       setEstimated(true);
       setHint('');
       setAi((cur) => (cur ? { ...cur, remainingToday: res.remainingToday } : cur));
-      set({ kind: 'saved', message: '메뉴를 채웠어요. 확인하고 저장해 주세요.', long: true });
+      set({
+        kind: 'saved',
+        message: 'AI가 메뉴를 채웠습니다. 확인한 뒤 저장해 주세요.',
+        long: true,
+      });
     } catch (e) {
       if (!alive.current) return;
       if (e instanceof ApiError && e.code === 'AI_CONSENT_REQUIRED') {
@@ -178,48 +190,59 @@ export function MealEstimate({
     <div className="flex flex-col gap-2">
       {estimated ? (
         <>
-          <Field label="결과가 다르면 알려 주세요 (선택)" htmlFor="ai-hint">
+          <Field label="결과가 다르면 AI에게 알려 주세요 (선택)" htmlFor="ai-hint">
             <Input
               id="ai-hint"
               value={hint}
               maxLength={AI_HINT_MAX_LENGTH}
               disabled={busy}
               onChange={(e) => setHint(e.target.value)}
-              placeholder="예: 밥은 반만 먹었어요"
+              placeholder="예: 밥은 반만 먹음"
             />
           </Field>
           <Button variant="outline" className="self-start" disabled={blocked} onClick={start}>
-            {busy ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />}
-            {busy ? '다시 추정하는 중…' : '다시 추정'}
+            {busy ? (
+              <Loader2 className="size-4 animate-spin" />
+            ) : (
+              <Sparkles className="size-4 text-primary" />
+            )}
+            {busy ? 'AI가 다시 추정하는 중…' : 'AI로 다시 추정'}
           </Button>
         </>
       ) : (
         <Button variant="outline" className="self-start" disabled={blocked} onClick={start}>
-          {busy ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />}
-          {busy ? '사진을 읽는 중…' : '사진으로 채우기'}
+          {busy ? (
+            <Loader2 className="size-4 animate-spin" />
+          ) : (
+            <Sparkles className="size-4 text-primary" />
+          )}
+          {busy ? 'AI가 사진을 분석하는 중…' : ESTIMATE_LABEL}
         </Button>
       )}
       <p className="text-xs text-muted-foreground">
         {noQuota
-          ? '오늘은 사진으로 채우기를 다 썼어요. 직접 적는 것은 그대로 할 수 있어요.'
+          ? '오늘 쓸 수 있는 AI 추정 횟수를 다 썼습니다. 직접 적는 것은 그대로 할 수 있습니다.'
           : noPhoto
-            ? '사진을 올리면 메뉴 이름과 열량·탄단지를 추정해 채워 드려요.'
+            ? '사진을 올리면 AI가 사진을 분석해 아래 메뉴 이름과 열량·탄단지를 채웁니다.'
             : busy
-              ? '10초쯤 걸릴 수 있어요. 끝나면 아래 메뉴가 채워져요.'
-              : ai.consented && ai.remainingToday <= REMAINING_NOTICE
-                ? `오늘 ${ai.remainingToday}번 남았어요.`
-                : '추정값이라 실제와 다를 수 있어요. 채워진 값은 고칠 수 있어요.'}
+              ? '10초쯤 걸릴 수 있습니다. 끝나면 아래 메뉴가 채워집니다.'
+              : estimated
+                ? 'AI 추정값이라 실제와 다를 수 있습니다. 채워진 값은 저장 전에 고칠 수 있습니다.'
+                : '올린 사진을 AI가 분석해 아래 메뉴 이름과 열량·탄단지를 채웁니다. 추정값이라 실제와 다를 수 있습니다.'}
+        {!noQuota && !busy && ai.consented && ai.remainingToday <= REMAINING_NOTICE
+          ? ` 오늘 ${ai.remainingToday}번 더 쓸 수 있습니다.`
+          : null}
       </p>
       <StatusBanner status={status} />
 
-      <Dialog open={consentOpen} onClose={() => setConsentOpen(false)} title="사진으로 메뉴 채우기">
+      <Dialog open={consentOpen} onClose={() => setConsentOpen(false)} title={ESTIMATE_LABEL}>
         <AiConsentNotice />
         <div className="grid grid-cols-2 gap-2">
           <Button variant="outline" disabled={busy} onClick={() => setConsentOpen(false)}>
             취소
           </Button>
           <Button disabled={busy} onClick={agree}>
-            동의하고 채우기
+            동의하고 시작
           </Button>
         </div>
       </Dialog>
@@ -230,8 +253,8 @@ export function MealEstimate({
         title="적어 둔 메뉴를 바꿀까요?"
       >
         <p className="text-sm">
-          지금 적어 둔 메뉴를 지우고 사진에서 추정한 메뉴로 바꿔요. 곁들인 내 식품과 사진은 그대로
-          있어요.
+          지금 적어 둔 메뉴를 지우고 AI가 사진에서 추정한 메뉴로 바꿉니다. 곁들인 내 식품과 사진은
+          그대로 둡니다.
         </p>
         <div className="grid grid-cols-2 gap-2">
           <Button variant="outline" onClick={() => setReplaceOpen(false)}>

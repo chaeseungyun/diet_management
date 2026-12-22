@@ -16,6 +16,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { IdempotencyService, type Tx } from '../common/idempotency.service';
 import { assertRange } from '../common/validators';
 import { dec } from '../common/decimal';
+import { outsideItemEdited } from '../domain/meal-estimate';
 import { eachDate, fromDbDate, toDbDate } from '../domain/dates';
 import { NO_PLAN, type PlanResolver, type ResolvedPlan } from '../domain/plan';
 import { convertQuantity, Decimal, isAllowedUnit, toStockUnit } from '../domain/units';
@@ -642,18 +643,31 @@ export class MealsService {
 
     if (outsideItems.length > 0) {
       await tx.mealOutsideItem.createMany({
-        data: outsideItems.map((i, idx) => ({
-          mealRecordId: record.id,
-          name: i.name,
-          kcal: dec(i.kcal ?? null),
-          carbG: dec(i.carbG ?? null),
-          proteinG: dec(i.proteinG ?? null),
-          fatG: dec(i.fatG ?? null),
-          sortOrder: idx,
-          // 출처는 화면이 알려 준 대로 적어 둔다 (DEC-106). 직접 입력 줄은 null·false
-          source: i.source ?? null,
-          aiEdited: i.source ? i.aiEdited === true : false,
-        })),
+        data: outsideItems.map((i, idx) => {
+          // 출처는 화면이 알려 준 대로 적어 둔다 (DEC-106). 직접 입력 줄에는 출처도 원래 값도 없다
+          const original = i.source ? (i.aiOriginal ?? null) : null;
+          return {
+            mealRecordId: record.id,
+            name: i.name,
+            kcal: dec(i.kcal ?? null),
+            carbG: dec(i.carbG ?? null),
+            proteinG: dec(i.proteinG ?? null),
+            fatG: dec(i.fatG ?? null),
+            sortOrder: idx,
+            source: i.source ?? null,
+            // 원래 값이 오면 그것과 견주어 정한다(DEC-111). 없으면 화면이 알려 준 값
+            aiEdited: original
+              ? outsideItemEdited(i, original)
+              : i.source
+                ? i.aiEdited === true
+                : false,
+            aiName: original ? original.name.trim() : null,
+            aiKcal: dec(original?.kcal ?? null),
+            aiCarbG: dec(original?.carbG ?? null),
+            aiProteinG: dec(original?.proteinG ?? null),
+            aiFatG: dec(original?.fatG ?? null),
+          };
+        }),
       });
     }
 

@@ -60,3 +60,23 @@ export function normalizeEstimate(raw: RawMealEstimate): EstimatedItem[] {
   }
   return items;
 }
+
+/** 메뉴 한 줄의 이름과 값. 생략·null 은 미상 */
+export interface MenuLineValues {
+  name: string;
+  kcal?: number | null;
+  carbG?: number | null;
+  proteinG?: number | null;
+  fatG?: number | null;
+}
+
+/**
+ * 저장하려는 줄이 AI 가 처음 준 줄과 다른가 (DEC-111). 이름은 앞뒤 공백을 빼고, 값은 미상(null)까지 같아야 같다.
+ * 고쳤다가 되돌린 줄은 고치지 않은 줄이다
+ */
+export function outsideItemEdited(current: MenuLineValues, original: MenuLineValues): boolean {
+  if (current.name.trim() !== original.name.trim()) return true;
+  return (['kcal', 'carbG', 'proteinG', 'fatG'] as const).some(
+    (k) => (current[k] ?? null) !== (original[k] ?? null),
+  );
+}

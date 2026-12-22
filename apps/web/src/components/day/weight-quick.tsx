@@ -29,7 +29,7 @@ export function WeightQuick({
         try {
           await api('PUT', `/weights/${date}`, { weightKg: Number(value), overwrite });
         } catch (e) {
-          // 배너 문구는 WEIGHT_EXISTS 의 '이 날 체중이 이미 있어요. 덮어쓸까요?'
+          // 배너 문구는 WEIGHT_EXISTS 의 '이 날 체중이 이미 있습니다. 덮어쓸까요?'
           if (e instanceof ApiError && e.code === 'WEIGHT_EXISTS' && !overwrite) setConfirm(true);
           throw e;
         }

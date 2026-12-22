@@ -352,11 +352,20 @@ describe('phase 6: meal photo AI estimate', () => {
         inputTokens: 3000,
         outputTokens: 500,
         errorCode: null,
+        // 요청의 모양만 남긴다 (DEC-111)
+        photoCount: 1,
+        hasHint: true,
+        isRetry: false,
       });
       expect(Number(row!.costUsd)).toBe(0.022);
       expect(Number(row!.reservedUsd)).toBe(bound);
       expect(bound).toBeGreaterThan(0.022);
       expect(row!.latencyMs).toBeGreaterThanOrEqual(0);
+
+      // 사진 두 장, 설명 없는 다시 추정
+      const second = await upload(a);
+      await estimate(a, { photoIds: [photo, second], previousItems: [STEW] }).expect(200);
+      expect((await usages())[1]).toMatchObject({ photoCount: 2, hasHint: false, isRetry: true });
     });
 
     it('answers 502 on provider failures and records what they cost', async () => {
@@ -594,7 +603,68 @@ describe('phase 6: meal photo AI estimate', () => {
       const shared = await b.get(`/friends/${aId}/days/${TODAY}`).expect(200);
       const text = JSON.stringify(shared.body);
       expect(text).toContain('김치찌개 1인분');
-      expect(text).not.toMatch(/ai_estimate|aiEdited|"source"/);
+      expect(text).not.toMatch(/ai_estimate|aiEdited|aiOriginal|"source"/);
+    });
+
+    it('keeps what the AI first gave and decides aiEdited from it (DEC-111)', async () => {
+      const rice = { name: '공깃밥 1공기', kcal: 300, carbG: 65, proteinG: 6, fatG: null };
+      const saved = await a
+        .put(`/meal-records/${TODAY}/dinner`)
+        .send(
+          outside([
+            // 그대로 저장: 화면이 고쳤다고 보내도 원래 값과 같으면 고치지 않은 줄이다
+            { ...STEW, source: 'ai_estimate', aiOriginal: STEW, aiEdited: true },
+            // 값을 고쳐 저장
+            { ...rice, name: '공깃밥 반 공기', kcal: 150, source: 'ai_estimate', aiOriginal: rice },
+            // 출처가 없는 줄의 원래 값은 버린다
+            { name: '직접 적은 메뉴', kcal: 100, aiOriginal: STEW },
+          ]),
+        )
+        .expect(200);
+      expect(saved.body.outsideItems).toMatchObject([
+        { source: 'ai_estimate', aiEdited: false, aiOriginal: STEW },
+        { name: '공깃밥 반 공기', source: 'ai_estimate', aiEdited: true, aiOriginal: rice },
+        { source: null, aiEdited: false, aiOriginal: null },
+      ]);
+      const rows = await prisma.mealOutsideItem.findMany({
+        where: { mealRecordId: saved.body.id },
+        orderBy: { sortOrder: 'asc' },
+      });
+      expect(rows.map((r) => [r.aiName, r.aiKcal === null ? null : Number(r.aiKcal)])).toEqual([
+        ['김치찌개 1인분', 450],
+        ['공깃밥 1공기', 300],
+        [null, null],
+      ]);
+      expect(rows[1]!.aiFatG).toBeNull();
+
+      // 받은 값을 그대로 돌려보내 다시 저장해도 원래 값이 남고, 되돌린 줄은 고치지 않은 줄이 된다
+      const again = await a
+        .put(`/meal-records/${TODAY}/dinner`)
+        .send({
+          ...outside([
+            { ...STEW, source: 'ai_estimate', aiOriginal: saved.body.outsideItems[0].aiOriginal },
+            { ...rice, source: 'ai_estimate', aiOriginal: saved.body.outsideItems[1].aiOriginal },
+          ]),
+          version: saved.body.version,
+        })
+        .expect(200);
+      expect(again.body.outsideItems).toMatchObject([
+        { aiEdited: false, aiOriginal: STEW },
+        { name: '공깃밥 1공기', aiEdited: false, aiOriginal: rice },
+      ]);
+
+      // 원래 값도 메뉴 줄과 같은 규칙으로 검증한다
+      for (const aiOriginal of [
+        { kcal: 100 },
+        { name: '밥', kcal: -1 },
+        { name: '', kcal: 1 },
+        'x',
+      ]) {
+        await a
+          .put(`/meal-records/${TODAY}/evening_snack`)
+          .send(outside([{ name: '메뉴', source: 'ai_estimate', aiOriginal }]))
+          .expect(422);
+      }
     });
 
     it('rejects an unknown source', async () => {

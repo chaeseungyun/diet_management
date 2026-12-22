@@ -73,6 +73,46 @@ export class MealItemInputDto {
   unit!: StockUnit;
 }
 
+/**
+ * AI 가 처음 준 이름과 값 (DEC-111). 사용자가 고치기 전의 초안이며, 얼마나·어느 쪽으로 고쳤는지 보려고 남긴다.
+ * 쓰기 본문과 소유자 응답이 같은 모양을 쓴다(다시 저장할 때 그대로 돌려보낸다)
+ */
+export class OutsideItemAiOriginalDto {
+  @ApiProperty()
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(NAME_MAX_LENGTH)
+  name!: string;
+
+  @ApiProperty({ type: Number, nullable: true })
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 3 })
+  @Min(0)
+  @Max(OUTSIDE_NUTRITION_MAX)
+  kcal!: number | null;
+
+  @ApiProperty({ type: Number, nullable: true })
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 3 })
+  @Min(0)
+  @Max(OUTSIDE_NUTRITION_MAX)
+  carbG!: number | null;
+
+  @ApiProperty({ type: Number, nullable: true })
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 3 })
+  @Min(0)
+  @Max(OUTSIDE_NUTRITION_MAX)
+  proteinG!: number | null;
+
+  @ApiProperty({ type: Number, nullable: true })
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 3 })
+  @Min(0)
+  @Max(OUTSIDE_NUTRITION_MAX)
+  fatG!: number | null;
+}
+
 /** 식단 외 식사의 메뉴 한 줄 (DEC-103). 이름과 직접 입력 영양만. 수량은 없고 재고와 무관하다 */
 export class OutsideItemInputDto {
   @ApiProperty()
@@ -119,11 +159,21 @@ export class OutsideItemInputDto {
   @IsIn(OUTSIDE_ITEM_SOURCES)
   source?: OutsideItemSource | null;
 
-  /** AI 초안의 이름이나 값을 고쳐서 저장했는가. source 가 없으면 무시한다 */
+  /**
+   * AI 초안의 이름이나 값을 고쳐서 저장했는가. source 가 없으면 무시한다.
+   * aiOriginal 을 함께 보내면 서버가 그 값과 견주어 정하므로 이 값은 쓰지 않는다
+   */
   @ApiPropertyOptional()
   @IsOptional()
   @IsBoolean()
   aiEdited?: boolean;
+
+  /** AI 가 처음 준 이름과 값 (DEC-111). source 가 없으면 무시한다 */
+  @ApiPropertyOptional({ type: OutsideItemAiOriginalDto, nullable: true })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => OutsideItemAiOriginalDto)
+  aiOriginal?: OutsideItemAiOriginalDto | null;
 }
 
 /** 상태 설정 요청 (D-04). 델타가 아니라 최종 상태를 보낸다 */
@@ -307,6 +357,10 @@ export class OutsideItemDto {
   @ApiProperty()
   aiEdited!: boolean;
 
+  /** AI 가 처음 준 이름과 값 (DEC-111). 화면에 표시하지 않고 다시 저장할 때 그대로 돌려보낸다. 없으면 null */
+  @ApiProperty({ type: OutsideItemAiOriginalDto, nullable: true })
+  aiOriginal!: OutsideItemAiOriginalDto | null;
+
   static from(i: MealOutsideItem): OutsideItemDto {
     return {
       id: i.id,
@@ -319,6 +373,16 @@ export class OutsideItemDto {
       },
       source: i.source,
       aiEdited: i.aiEdited,
+      aiOriginal:
+        i.aiName === null
+          ? null
+          : {
+              name: i.aiName,
+              kcal: num(i.aiKcal),
+              carbG: num(i.aiCarbG),
+              proteinG: num(i.aiProteinG),
+              fatG: num(i.aiFatG),
+            },
     };
   }
 }

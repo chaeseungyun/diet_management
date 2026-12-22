@@ -102,7 +102,7 @@ export function MealPhotos({
         const file = await shrinkPhoto(original);
         // 줄인 뒤에 잰다: 10 MB 넘는 원본도 줄어들면 올릴 수 있다
         if (file.size > PHOTO_MAX_UPLOAD_BYTES) {
-          set({ kind: 'error', message: '사진 한 장은 10 MB까지 올릴 수 있어요.' });
+          set({ kind: 'error', message: '사진 한 장은 10 MB까지 올릴 수 있습니다.' });
           return;
         }
         const form = new FormData();
@@ -111,9 +111,9 @@ export function MealPhotos({
         const saved = await run(
           () => upload<MealPhoto>('/meal-photos', form),
           files.length > room
-            ? `사진은 한 끼에 ${PHOTO_MAX_PER_RECORD}장까지 넣었어요`
-            : '사진을 올렸어요',
-          { messages: { PAYLOAD_TOO_LARGE: '사진 한 장은 10 MB까지 올릴 수 있어요.' } },
+            ? `사진은 한 끼에 ${PHOTO_MAX_PER_RECORD}장까지 넣었습니다`
+            : '사진을 올렸습니다',
+          { messages: { PAYLOAD_TOO_LARGE: '사진 한 장은 10 MB까지 올릴 수 있습니다.' } },
         );
         if (!alive.current && !saved.mealRecordId) {
           // 올리는 사이 화면을 떠났다: 24시간 정리를 기다리지 않고 바로 지운다
@@ -138,7 +138,7 @@ export function MealPhotos({
     if (!edit) return;
     setBusy(true);
     try {
-      await run(() => api('DELETE', `/meal-photos/${photo.id}`), '사진을 지웠어요');
+      await run(() => api('DELETE', `/meal-photos/${photo.id}`), '사진을 지웠습니다');
       setViewing(null);
       edit.onChange(photos.filter((p) => p.id !== photo.id));
     } catch {
@@ -231,7 +231,6 @@ export function MealPhotos({
       {edit && !compact ? (
         <p className="text-xs text-muted-foreground">
           사진은 최대 {PHOTO_MAX_RETENTION_DAYS}일 보관 뒤 자동 삭제됩니다. 기록·영양 값은 남습니다.
-          한 끼에 {PHOTO_MAX_PER_RECORD}장까지.
         </p>
       ) : null}
       <StatusBanner status={status} />
@@ -239,7 +238,7 @@ export function MealPhotos({
       <Dialog open={viewing !== null} onClose={() => setViewing(null)} title="식사 사진">
         {viewing?.expired ? (
           <p className="rounded-lg bg-muted p-4 text-sm text-muted-foreground">
-            사진 보관 기간이 지나 사진은 지워졌어요. 기록과 영양 값은 그대로 남아 있어요.
+            사진 보관 기간이 지나 사진은 지워졌습니다. 기록과 영양 값은 그대로 남아 있습니다.
           </p>
         ) : viewing ? (
           // eslint-disable-next-line @next/next/no-img-element
