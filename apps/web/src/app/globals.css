@@ -154,3 +154,57 @@
     @apply bg-background text-foreground;
   }
 }
+
+/*
+ * AI 분석 중 표시 (DEC-112): 색 띠가 왼쪽에서 오른쪽으로 흐르는 버튼 바탕·테두리와 돌면서 반짝이는 아이콘.
+ * 색은 토큰(--primary·--info-foreground·--chart-3)을 카드 색에 섞어 쓰므로 밝은·어두운 테마 모두 글자 대비가 유지된다.
+ * @layer 밖에 두어 버튼의 bg-card·border-border 유틸리티보다 우선한다.
+ */
+@keyframes ai-flow {
+  from {
+    background-position: 0% 50%;
+  }
+  to {
+    background-position: -200% 50%;
+  }
+}
+@keyframes ai-twinkle {
+  0% {
+    transform: rotate(0deg) scale(1);
+  }
+  50% {
+    transform: rotate(180deg) scale(1.25);
+  }
+  100% {
+    transform: rotate(360deg) scale(1);
+  }
+}
+.ai-busy {
+  --ai-a: var(--primary);
+  --ai-b: var(--info-foreground);
+  --ai-c: var(--chart-3);
+  border-color: transparent;
+  /* 안쪽(padding-box)은 옅게, 테두리(border-box)는 진하게. 양 끝 색이 같아 이어 붙여도 끊기지 않는다 */
+  background:
+    linear-gradient(
+        90deg,
+        color-mix(in oklab, var(--ai-a) 24%, var(--card)),
+        color-mix(in oklab, var(--ai-b) 24%, var(--card)),
+        color-mix(in oklab, var(--ai-c) 24%, var(--card)),
+        color-mix(in oklab, var(--ai-a) 24%, var(--card))
+      )
+      padding-box,
+    linear-gradient(90deg, var(--ai-a), var(--ai-b), var(--ai-c), var(--ai-a)) border-box;
+  background-size: 200% 100%;
+  animation: ai-flow 2.4s linear infinite;
+}
+.ai-twinkle {
+  animation: ai-twinkle 1.8s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  /* 움직임을 줄인 기기에서는 색만 남기고 멈춘다. 진행 중이라는 것은 버튼 글자가 말한다 */
+  .ai-busy,
+  .ai-twinkle {
+    animation: none;
+  }
+}

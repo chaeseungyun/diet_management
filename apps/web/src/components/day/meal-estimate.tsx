@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Loader2, Sparkles } from 'lucide-react';
+import { Sparkles } from 'lucide-react';
+import { cn } from '@/lib/utils';
 import { AI_ESTIMATE_MAX_PHOTOS, AI_HINT_MAX_LENGTH } from '@diet/shared';
 import type { Schemas } from '@/lib/api';
 import { ApiError, api, describeError } from '@/lib/client';
@@ -185,6 +186,10 @@ export function MealEstimate({
   }
 
   const blocked = disabled || busy || noPhoto || noQuota;
+  // 분석 중에는 스피너 대신 색 띠가 흐르는 바탕과 도는 반짝임으로 AI 가 일하고 있음을 보인다 (globals.css .ai-busy)
+  // 버튼은 비활성이지만 흐려지면 움직임이 묻히므로 불투명도를 되돌린다
+  const buttonClass = cn('self-start', busy && 'ai-busy disabled:opacity-100');
+  const icon = <Sparkles className={cn('size-4 text-primary', busy && 'ai-twinkle')} />;
 
   return (
     <div className="flex flex-col gap-2">
@@ -200,22 +205,14 @@ export function MealEstimate({
               placeholder="예: 밥은 반만 먹음"
             />
           </Field>
-          <Button variant="outline" className="self-start" disabled={blocked} onClick={start}>
-            {busy ? (
-              <Loader2 className="size-4 animate-spin" />
-            ) : (
-              <Sparkles className="size-4 text-primary" />
-            )}
+          <Button variant="outline" className={buttonClass} disabled={blocked} onClick={start}>
+            {icon}
             {busy ? 'AI가 다시 추정하는 중…' : 'AI로 다시 추정'}
           </Button>
         </>
       ) : (
-        <Button variant="outline" className="self-start" disabled={blocked} onClick={start}>
-          {busy ? (
-            <Loader2 className="size-4 animate-spin" />
-          ) : (
-            <Sparkles className="size-4 text-primary" />
-          )}
+        <Button variant="outline" className={buttonClass} disabled={blocked} onClick={start}>
+          {icon}
           {busy ? 'AI가 사진을 분석하는 중…' : ESTIMATE_LABEL}
         </Button>
       )}
