@@ -238,6 +238,27 @@ VM 에서 `docker compose -f deploy/docker-compose.yml --env-file deploy/.env ex
   GROUP BY 1 ORDER BY 1 DESC;
   ```
 
+- 사진을 올린 식단 외 식사 중 AI 로 채운 비율(최근 30일, 추가 간식 포함). `ai_pct_of_photo` 가 높으면 "사진을 올리면 바로 분석"을 기본값으로 삼을 근거가 되고, 낮으면 사진을 다른 이유(친구에게 보이기, 직접 입력)로 올리는 사람이 많다는 뜻이다. 보관 기간이 지난 사진도 행은 남아 있어 계속 세지만, 사용자가 지운 사진은 빠진다:
+
+  ```sql
+  SELECT count(*) AS outside_meals,
+         count(*) FILTER (WHERE has_photo) AS with_photo,
+         count(*) FILTER (WHERE has_photo AND used_ai) AS with_photo_ai,
+         round(100.0 * count(*) FILTER (WHERE has_photo AND used_ai)
+               / nullif(count(*) FILTER (WHERE has_photo), 0), 1) AS ai_pct_of_photo,
+         count(*) FILTER (WHERE NOT has_photo) AS typed_only
+  FROM (
+    SELECT r.id,
+           EXISTS (SELECT 1 FROM meal_photos p
+                   WHERE p.meal_record_id = r.id AND p.deleted_at IS NULL) AS has_photo,
+           EXISTS (SELECT 1 FROM meal_outside_items i
+                   WHERE i.meal_record_id = r.id AND i.source = 'ai_estimate') AS used_ai
+    FROM meal_records r
+    WHERE r.kind = 'outside' AND r.status = 'eaten'
+      AND r.created_at > now() - interval '30 days'
+  ) t;
+  ```
+
 읽는 법: 수정률이 높고 한쪽으로 치우치면 지시문을 고칠 근거다(고치면 `eval:meal` 을 다시 돌린다). 고치지 않은 줄이 정확하다는 뜻은 아니다 — 눈에 띄게 틀릴 때만 고치기 때문이다. 정확도는 계량 표본 평가로만 잰다. `retries` 가 많으면 첫 결과가 자주 마음에 들지 않는다는 뜻이고, `p95_ms` 가 10초를 넘기 시작하면 진행 문구·작업 큐(DEC-107)를 다시 본다.
 
 ## 8. 장애 대응
@@ -259,7 +280,7 @@ VM 에서 `docker compose -f deploy/docker-compose.yml --env-file deploy/.env ex
 - 실제 금액(2026-11-07): Lightsail 월 12달러 + 도메인 연 11.17달러(월 환산 약 0.93달러) = 월 약 12.93달러. 환율 1,400원이면 약 18,100원으로 상한 안이지만 여유가 2천원 안쪽이라 환율·스냅샷·전송량 초과를 매월 확인한다(DEC-012). 도메인 선결제는 11월 한 달에 몰린다.
 - 도메인 갱신: 자동 갱신 켜기, 만료 30일 전 알림. 등록기관 계정 2단계 인증.
 - AI 추정 비용(DEC-108): Claude Max 플랜의 월 $100 API 크레딧으로 내며 현금 지출이 아니라 위 상한에 넣지 않는다. Console 에 구매 크레딧·자동 충전을 두지 않는다(소진되면 요청이 멈출 뿐 청구되지 않는다). 서버 쪽 상한은 월 $30·사용자당 하루 20회. **구독을 끝내면** 싼 모델로 내리거나(`AI_MEAL_MODEL=claude-haiku-5-5`) 키를 비워 기능을 끈다.
-- API 키(`ANTHROPIC_API_KEY`): 로컬용·운영용을 따로 발급한다. 만료일을 정해 발급했다면 여기에 적는다 — 로컬: (미기록) / 운영: (미발급). 만료 2주 전에 새 키를 발급해 바꾸고 옛 키는 Console 에서 폐기한다. 키가 새면 Console 에서 바로 폐기한다.
+- API 키(`ANTHROPIC_API_KEY`): 로컬용·운영용을 따로 발급한다. 만료일을 정해 발급했다면 여기에 적는다 — 로컬: (미기록) / 운영: 발급해 VM `deploy/.env` 에 넣음(2026-12-22 사용자 확인, 만료일 미기록). 만료 2주 전에 새 키를 발급해 바꾸고 옛 키는 Console 에서 폐기한다. 키가 새면 Console 에서 바로 폐기한다.
 
 ## 10. 단계 1 상태 (2026-11-06)
 
@@ -315,8 +336,10 @@ VM 에서 `docker compose -f deploy/docker-compose.yml --env-file deploy/.env ex
 - 실제 연결 확인(2026-12-21, 로컬 키, Opus 5.5 `low`): 글만 3.8초·$0.012, 음식 없는 그림 1장 1.9초·$0.020. 2026-12-22 에 화면에서 실제 음식 사진(비빔밥 1장)으로 3번 호출: 첫 추정 2.9초, 설명을 붙인 다시 추정까지 정상.
 - 완료(6b, DEC-110): 웹 화면 — S-12·S-13 '사진으로 채우기', 안내·동의 시트, 다시 추정, 설정 S-75(`/settings/ai`). 스키마·환경 변수 변경 없음. 개발용 Next rewrite 프록시의 제한 시간을 90초로 늘렸다(`next.config.ts` `experimental.proxyTimeout`, 기본 30초가 `AI_TIMEOUT_MS` 60초보다 짧았다). 운영은 Caddy 가 `/api/*` 를 API 로 바로 보내므로 해당 없다.
 - 완료(DEC-111, 2026-12-22): `ai_metrics` 마이그레이션(`ai_usages.photo_count`·`has_hint`·`is_retry`, `meal_outside_items.ai_name`·`ai_kcal`·`ai_carb_g`·`ai_protein_g`·`ai_fat_g` — 컬럼 추가뿐), 지시문에 사진 여러 장 규칙 한 문장, 지표 조회 §7-1. 환경 변수 변경 없음.
-- 배포 전 할 일: 운영용 키를 발급해 VM 의 `deploy/.env` 에 `ANTHROPIC_API_KEY` 추가(비워 두면 기능이 꺼진 채로 뜬다). VM 에서 `api.anthropic.com` 으로 나가는 HTTPS 가 되는지는 첫 호출로 확인한다. 키를 넣기 전에는 '사진으로 채우기' 버튼과 설정 바로가기가 보이지 않으므로 그 상태로 배포하면 사용자에게 보이는 변화는 없다.
-- 남은 것: 계량 표본 10~15끼 평가(`eval:meal`, effort·채택 기준·Haiku 비교), 운영 키, 키 만료일 기록(§9), 배포 뒤 아이폰 실기기 확인(사진 올리기 → 채우기 → 저장).
+- 배포 전 할 일: ~~운영용 키를 발급해 VM 의 `deploy/.env` 에 `ANTHROPIC_API_KEY` 추가~~ → 2026-12-22 사용자 완료. 키가 들어 있으므로 **배포하는 순간 모든 사용자에게 'AI 사진 분석으로 메뉴 채우기' 버튼과 설정 바로가기가 보인다**(쓰려면 사용자마다 한 번 동의). 기능을 끄려면 VM `deploy/.env` 의 키를 비우고 `up -d` 한다.
+- 배포 전 로컬 점검(2026-12-22, CI `verify` 와 같은 항목): OpenAPI·타입 최신, 마이그레이션 = 스키마(17개), `--frozen-lockfile`, 형식, 테스트 303건, 빌드 — 모두 통과. API 이미지 빌드(`@anthropic-ai/sdk` 가 처음 들어간다)는 `main` 에서만 돌아 미리 확인하지 못했다.
+- 배포 뒤 확인: (1) Actions 의 `images`·`deploy`·헬스 확인이 초록인지. (2) `docker compose ... logs api | grep -i migrat` 에 `ai_estimate`·`ai_metrics` 두 마이그레이션이 적용됐는지. (3) 운영에서 한 번 채워 보기 — VM 에서 `api.anthropic.com` 으로 나가는 HTTPS 와 운영 키를 이 첫 호출로 확인한다. 실패하면 `logs api | grep "meal estimate"` 의 `reason`(§8 표). (4) §7-1 첫 쿼리에 그 호출이 한 줄로 잡히는지.
+- 남은 것: 계량 표본 10~15끼 평가(`eval:meal`, effort·채택 기준·Haiku 비교), 키 만료일 기록(§9), 배포 뒤 아이폰 실기기 확인(사진 올리기 → 채우기 → 저장).
 - 로컬 참고: `apps/api/.env` 의 VAPID 값이 일부만 채워져 있으면(공개키·개인키·주소 중 하나라도 비면) API 가 `Invalid environment: VAPID_…` 로 뜨지 않는다. 연결 확인·평가 스크립트는 푸시 설정을 보지 않으므로 그 상태에서도 돈다. `.env` 를 고치지 않고 화면을 띄워 보려면 API 를 시작하는 셸에서만 `VAPID_PUBLIC_KEY`·`VAPID_PRIVATE_KEY` 를 임시 키 쌍으로 준다(프로세스 환경 변수가 `.env` 보다 먼저다).
 
 ## 11. 단계 0 상태 (2026-11-05)
