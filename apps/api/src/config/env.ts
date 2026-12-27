@@ -31,6 +31,18 @@ const schema = z.object({
   COOKIE_SECURE: boolFromString,
   /** 개발·테스트용 로그인(GET /auth/dev). production 에서는 켤 수 없다 */
   DEV_LOGIN_ENABLED: boolFromString,
+  /**
+   * 체험 계정 (DEC-113): 로그인 없이 예시 데이터가 든 일회용 계정을 만들어 준다(POST /auth/demo).
+   * 운영에서도 켤 수 있다. 꺼져 있으면 라우트가 없는 것처럼 404
+   */
+  DEMO_ENABLED: boolFromString,
+  /** 체험 계정이 살아 있는 시간. 지나면 요청을 거부하고 다음 정리 작업이 지운다 */
+  DEMO_TTL_HOURS: z.preprocess(
+    emptyAsUndefined,
+    z.coerce.number().int().min(1).max(168).default(24),
+  ),
+  /** 동시에 살아 있을 수 있는 체험 계정 수. 넘으면 새로 만들지 않는다 */
+  DEMO_MAX_ACTIVE: z.preprocess(emptyAsUndefined, z.coerce.number().int().min(0).default(100)),
   /** Web Push VAPID 키(base64url, DEC-072·074). 비어 있으면 푸시 기능이 꺼진다. 개인키는 비밀 */
   VAPID_PUBLIC_KEY: z.string().optional().default(''),
   VAPID_PRIVATE_KEY: z.string().optional().default(''),
@@ -65,6 +77,7 @@ const schema = z.object({
 export type Env = z.infer<typeof schema> & {
   cookieSecure: boolean;
   devLoginEnabled: boolean;
+  demoEnabled: boolean;
   /** VAPID 3개가 모두 유효하면 true */
   pushEnabled: boolean;
   notificationsEnabled: boolean;
@@ -122,6 +135,7 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
     WEB_ORIGIN: webOrigin,
     cookieSecure: env.COOKIE_SECURE ?? env.NODE_ENV === 'production',
     devLoginEnabled: env.DEV_LOGIN_ENABLED ?? false,
+    demoEnabled: env.DEMO_ENABLED ?? false,
     pushEnabled,
     notificationsEnabled: env.NOTIFICATIONS_ENABLED ?? false,
     photosDir: resolve(env.PHOTOS_DIR),

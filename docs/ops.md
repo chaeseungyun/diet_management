@@ -35,6 +35,7 @@ pnpm --filter @diet/web dev                # 웹 :3000   (/api/* 는 :4000 으�
 - 루트의 `pnpm dev`는 API·웹을 동시에 띄운다. Nest는 컴파일 때문에 웹보다 5~10초 늦게 뜨므로 그 사이 접속하면 "화면을 불러오지 못했습니다"(`app/error.tsx`)가 보인다. API 로그에 `Found 0 errors`가 찍힌 뒤 "다시 시도"를 누르면 된다.
 - Prisma 스키마를 바꿀 때는 API dev 서버를 먼저 끈다. 실행 중인 API 프로세스가 쿼리 엔진 DLL을 잠가 `prisma generate`가 EPERM으로 실패한다(Windows).
 - **개발·테스트용 계정**(DEC-067): `apps/api/.env` 에 `DEV_LOGIN_ENABLED=true` 가 있으면 로그인 화면에 '개발용 계정으로 들어가기' 버튼이 생기고 `GET /api/v1/auth/dev` 가 `dev:tester`(닉네임 '테스터') 계정으로 세션 쿠키를 발급한다. `/api/v1/auth/dev?as=second` 처럼 이름을 바꾸면 다른 계정이라 사용자 격리를 손으로 확인할 수 있다. 로컬 DB 에는 `dev:tester` 가 2026-11-08 에 만들어져 있다. production 에서 이 변수가 있으면 API 가 부팅을 거부하므로 운영에 샐 수 없다.
+- **체험 계정**(DEC-113): `apps/api/.env` 에 `DEMO_ENABLED=true` 가 있으면 로그인 화면에 '로그인 없이 체험하기' 가 생기고 `/demo` 에서도 시작할 수 있다. 누를 때마다(살아 있는 체험 쿠키가 없으면) 예시 데이터가 든 계정이 하나 생기고 `DEMO_TTL_HOURS`(기본 24)시간 뒤 만료된다. 로컬 DB 에 쌓인 체험 계정은 매일 04:00 정리가 지우며, API 를 04:00 에 띄워 두지 않았다면 남아 있다(해가 없다. 지우려면 `.local/pgdata` 를 비우거나 그대로 둔다).
 - 브라우저는 항상 `http://localhost:3000`으로 접근한다. 카카오 리다이렉트 URI도 `http://localhost:3000/api/v1/auth/kakao/callback`이어야 쿠키가 같은 오리진에 설정된다.
 - 카카오 개발자 콘솔: 앱 생성 → 플랫폼 Web `http://localhost:3000` 등록 → 카카오 로그인 활성화 → Redirect URI 위 값 등록 → REST API 키를 `KAKAO_CLIENT_ID`, (보안 탭에서 켰다면) Client Secret을 `KAKAO_CLIENT_SECRET`에. 동의 항목은 닉네임만.
 - Docker Desktop이 있으면 `deploy/docker-compose.yml`로 운영과 같은 구성을 로컬에서 띄울 수 있다(§4). 단계 0 개발 PC에는 Docker가 없어 embedded-postgres로 대체했다(DEC-050).
@@ -123,6 +124,18 @@ rm ~/.ssh/deploy_key           # 개인키는 GitHub 에만 둔다
 5. **개인키 보관**: `VAPID_PRIVATE_KEY` 는 백업 비밀 키(§5)처럼 VM 밖(비밀번호 관리자)에도 둔다. 잃거나 바꾸면 모든 기기 구독이 무효가 되어 사용자가 알림을 다시 켜야 한다.
 6. 발송만 멈추기: `NOTIFICATIONS_ENABLED=false` 후 3번. 구독·설정은 그대로 남는다.
 
+### 4-4. 체험 계정 켜기 (DEC-113)
+
+코드가 배포돼도 `DEMO_ENABLED` 가 비어 있으면 꺼진 채다(버튼 없음, `POST /auth/demo` 404).
+
+1. VM 의 `deploy/.env` 에 `DEMO_ENABLED=true` 를 넣는다. 필요하면 `DEMO_TTL_HOURS`(1~168, 기본 24)·`DEMO_MAX_ACTIVE`(동시에 살아 있는 체험 계정 수, 기본 100)도.
+2. `docker compose -f deploy/docker-compose.yml --env-file deploy/.env up -d api`(환경 변수는 컨테이너를 다시 만들어야 반영된다).
+3. 확인: `curl -s https://<도메인>/api/v1/auth/demo` 가 `{"enabled":true,"ttlHours":24}`. 브라우저에서 `https://<도메인>/demo` → '체험 시작하기' → 오늘 화면 맨 위에 체험 계정 띠가 보이는지.
+4. 로그: 만들 때 `demo started active=<살아 있는 수> days=14 ms=<걸린 시간>`, 매일 정리 줄 끝의 `guests=<지운 수>`. 넘쳐서 거절하면 `demo start refused: rate`·`demo start refused: full active=<수>`, 만들다 실패하면 `demo seed failed`(그 계정은 바로 지운다). IP 는 로그에 남기지 않는다.
+5. 끄기: `DEMO_ENABLED` 를 비우고 2번. 이미 만들어진 체험 계정은 만료까지 쓸 수 있고 정리 작업이 지운다.
+6. 지금 살아 있는 체험 계정 수: `SELECT count(*) FROM users WHERE guest_expires_at > now();`. 실제 사용자 수를 셀 때는 `WHERE guest_expires_at IS NULL` 을 붙인다.
+7. 만료를 기다리지 않고 모두 지우려면 `UPDATE users SET guest_expires_at = now() WHERE guest_expires_at IS NOT NULL;` 뒤 다음 04:00 정리를 기다린다(행을 직접 `DELETE` 하면 FK 때문에 실패한다).
+
 ## 5. 백업·복원 (DEC-014: 매일 1회, 7일 보관, RPO/RTO 24h)
 
 ```bash
@@ -160,6 +173,7 @@ TARGET_DB=diet_restore_test ./scripts/restore.sh backups/diet-<stamp>.sql.gz.age
 3. 백업은 7일 보관이므로 그 뒤에는 어디에도 남지 않는다.
 4. 식사 사진(DEC-086)은 DB 밖 파일이다. 하드 삭제 전에 그 사용자의 폴더를 지운다: `rm -rf ~/diet/data/photos/<user_id>`(프로필 사진 `avatar/` 도 이 폴더 안이라 함께 지워진다, DEC-104). `meal_photos` 행은 `users` 를 참조하므로 2번의 삭제보다 먼저 지워야 한다(다른 사용자 소유 테이블과 같다).
 5. AI 사용량(`ai_usages`, DEC-109)도 `users` 를 참조한다. 2번의 삭제보다 먼저 그 사용자의 행을 지운다(금액 합계가 필요하면 지우기 전에 `SELECT sum(cost_usd)` 를 적어 둔다 — 지우면 이번 달 예산 계산에서도 빠진다).
+6. 체험 계정(DEC-113)은 이 절차와 무관하게 만료 뒤 매일 정리 작업이 행과 사진 폴더를 자동으로 지운다(`GuestPurgeService`). 실제 사용자의 하드 삭제는 여전히 위 수동 절차다.
 
 ## 7. 로그·관찰 (NFR-05)
 

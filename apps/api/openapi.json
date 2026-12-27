@@ -2443,7 +2443,7 @@
             }
           }
         },
-        "summary": "초대 링크 만들기(1회용, 7일). 쓸 수 있는 링크는 5개까지",
+        "summary": "초대 링크 만들기(1회용, 7일). 쓸 수 있는 링크는 5개까지. 체험 계정은 422 DEMO_NOT_ALLOWED",
         "tags": [
           "sharing"
         ]
@@ -2528,7 +2528,7 @@
             }
           }
         },
-        "summary": "초대 수락 → 즉시 친구. 내 링크·이미 친구는 422, 쓸 수 없는 링크는 404",
+        "summary": "초대 수락 → 즉시 친구. 내 링크·이미 친구는 422, 쓸 수 없는 링크는 404. 체험 계정은 422 DEMO_NOT_ALLOWED",
         "tags": [
           "sharing"
         ]
@@ -3312,9 +3312,44 @@
             }
           }
         },
-        "summary": "식사 사진·설명으로 메뉴 줄 초안 추정. 저장하지 않는다. 503 AI_UNAVAILABLE, 422 AI_CONSENT_REQUIRED·AI_DAILY_LIMIT·AI_BUDGET_EXCEEDED·MEAL_PHOTO_UNREADABLE, 502 AI_UPSTREAM, 남의 사진·지운 사진은 404",
+        "summary": "식사 사진·설명으로 메뉴 줄 초안 추정. 저장하지 않는다. 503 AI_UNAVAILABLE, 422 AI_CONSENT_REQUIRED·AI_DAILY_LIMIT·AI_BUDGET_EXCEEDED·MEAL_PHOTO_UNREADABLE·DEMO_NOT_ALLOWED(체험 계정), 502 AI_UPSTREAM, 남의 사진·지운 사진은 404",
         "tags": [
           "ai"
+        ]
+      }
+    },
+    "/api/v1/auth/demo": {
+      "get": {
+        "operationId": "DemoController_status",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DemoStatusDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "체험 계정을 쓸 수 있는가(로그인 불필요)",
+        "tags": [
+          "auth"
+        ]
+      },
+      "post": {
+        "operationId": "DemoController_start",
+        "parameters": [],
+        "responses": {
+          "303": {
+            "description": "웹으로 이동"
+          }
+        },
+        "summary": "체험 계정 만들기(로그인 불필요). 예시 데이터가 든 일회용 계정을 만들고 세션 쿠키를 심은 뒤 웹 `/` 로 303. 이미 살아 있는 체험 세션이면 새로 만들지 않는다. 만들 수 없으면(잦은 요청·상한) `/login?demo=busy` 로 303. 꺼져 있으면 404",
+        "tags": [
+          "auth"
         ]
       }
     }
@@ -3383,6 +3418,12 @@
           "createdAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "guestExpiresAt": {
+            "type": "string",
+            "nullable": true,
+            "description": "체험 계정이 끝나는 시각 (DEC-113). 일반 계정은 null.\n값이 있으면 화면이 '체험 중' 띠를 그리고, 이 시각 뒤에는 모든 요청이 401 이다",
+            "format": "date-time"
           }
         },
         "required": [
@@ -3393,7 +3434,8 @@
           "timezone",
           "onboardedAt",
           "activeSlots",
-          "createdAt"
+          "createdAt",
+          "guestExpiresAt"
         ]
       },
       "UpdateMeDto": {
@@ -7814,6 +7856,21 @@
           "remainingToday"
         ]
       },
+      "DemoStatusDto": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "ttlHours": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "enabled",
+          "ttlHours"
+        ]
+      },
       "ErrorFieldDto": {
         "type": "object",
         "properties": {
@@ -7887,7 +7944,8 @@
               "WEIGHT_EXISTS",
               "NOTIFY_TIME_REQUIRED",
               "PUSH_ENDPOINT_INVALID",
-              "PUSH_NOT_CONFIGURED"
+              "PUSH_NOT_CONFIGURED",
+              "DEMO_NOT_ALLOWED"
             ]
           },
           "message": {

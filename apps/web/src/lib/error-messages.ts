@@ -69,6 +69,8 @@ export const ERROR_MESSAGES = {
   NOTIFY_TIME_REQUIRED: '알림 시각을 정해 주세요.',
   PUSH_ENDPOINT_INVALID: '이 브라우저에서는 알림을 켤 수 없습니다.',
   PUSH_NOT_CONFIGURED: '지금은 알림을 보낼 수 없습니다.',
+
+  DEMO_NOT_ALLOWED: '체험 계정에서는 쓸 수 없는 기능입니다. 카카오로 시작하면 쓸 수 있습니다.',
 } satisfies Record<ErrorCode, string>;
 
 /** fetch 자체가 실패(오프라인·서버 꺼짐). 실패를 저장으로 보이지 않는다 (NFR-03) */

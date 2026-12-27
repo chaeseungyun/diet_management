@@ -1,21 +1,23 @@
 import { redirect } from 'next/navigation';
 import { Check, ListChecks, PackageSearch, Scale } from 'lucide-react';
-import { getMe } from '@/lib/api';
+import { getDemoStatus, getMe } from '@/lib/api';
 import { buttonClasses } from '@/components/ui/button';
+import { DemoStart } from '@/components/demo/demo-start';
 
 /**
  * 랜딩·로그인 (S-01). 비로그인 접근은 모두 여기로 온다.
  * 앱이 무엇을 하는지, 시작하려면 무엇을 준비해야 하는지(식품 → 식단 → 식단표)를 보여 주고
  * 카카오 로그인으로 들어간다. 실패(state 불일치·거부)는 `?error=1` 로 돌아오며 사유를 표시하지 않는다(D-14).
+ * 체험 계정이 켜져 있으면(DEC-113) '로그인 없이 체험하기' 를 함께 둔다. 만들지 못하면 `?demo=busy` 로 돌아온다.
  */
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string }>;
+  searchParams: Promise<{ error?: string; demo?: string }>;
 }) {
-  const me = await getMe();
+  const [me, demo] = await Promise.all([getMe(), getDemoStatus()]);
   if (me) redirect('/');
-  const { error } = await searchParams;
+  const { error, demo: demoResult } = await searchParams;
 
   const kakaoButton = (
     <a
@@ -51,7 +53,24 @@ export default async function LoginPage({
             로그인에 실패했습니다. 다시 시도해 주세요.
           </p>
         ) : null}
+        {demoResult === 'busy' ? (
+          <p
+            role="alert"
+            className="rounded-lg bg-warning px-3 py-2 text-sm text-warning-foreground"
+          >
+            지금은 체험 계정을 만들 수 없습니다. 잠시 뒤 다시 해 주세요.
+          </p>
+        ) : null}
         {kakaoButton}
+        {demo ? (
+          <div className="space-y-1.5">
+            <DemoStart />
+            <p className="text-xs text-muted-foreground">
+              가입하지 않고 예시 데이터가 든 체험 계정으로 바로 써 볼 수 있습니다. 체험 계정은{' '}
+              {demo.ttlHours}시간 뒤 지워집니다.
+            </p>
+          </div>
+        ) : null}
         {process.env.NODE_ENV !== 'production' ? (
           <a href="/api/v1/auth/dev" className={buttonClasses('outline', 'default', 'w-full')}>
             개발용 계정으로 들어가기 (tester)
@@ -74,7 +93,7 @@ export default async function LoginPage({
             {
               Icon: PackageSearch,
               title: '남은 양 자동 계산',
-              body: '먹은 만큼 남은 양이 줄고, 장본 것을 적으면 늘어납니다. 떨어질 날 예측은 다음 단계에서 추가됩니다.',
+              body: '먹은 만큼 남은 양이 줄고, 장본 것을 적으면 늘어납니다. 식단표대로 먹으면 언제 떨어지는지도 알려 줍니다.',
             },
             {
               Icon: Scale,

@@ -87,6 +87,13 @@ export class MeDto {
   @ApiProperty({ format: 'date-time' })
   createdAt!: string;
 
+  /**
+   * 체험 계정이 끝나는 시각 (DEC-113). 일반 계정은 null.
+   * 값이 있으면 화면이 '체험 중' 띠를 그리고, 이 시각 뒤에는 모든 요청이 401 이다
+   */
+  @ApiProperty({ type: String, nullable: true, format: 'date-time' })
+  guestExpiresAt!: string | null;
+
   static from(user: User): MeDto {
     const dto = new MeDto();
     dto.id = user.id;
@@ -97,6 +104,7 @@ export class MeDto {
     dto.onboardedAt = user.onboardedAt ? user.onboardedAt.toISOString() : null;
     dto.activeSlots = MEAL_SLOTS.filter((s) => (user.activeSlots as string[]).includes(s));
     dto.createdAt = user.createdAt.toISOString();
+    dto.guestExpiresAt = user.guestExpiresAt ? user.guestExpiresAt.toISOString() : null;
     return dto;
   }
 }

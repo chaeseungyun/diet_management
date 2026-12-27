@@ -24,7 +24,7 @@ import {
 } from '@nestjs/swagger';
 import type { Request, Response } from 'express';
 import type { User } from '@prisma/client';
-import { CurrentUser, Public } from '../auth/auth.guard';
+import { CurrentUser, NoGuest, Public } from '../auth/auth.guard';
 import { DateParamPipe, UuidParamPipe } from '../common/validators';
 import { PhotosService } from '../photos/photos.service';
 import { sendPhoto } from '../photos/photo-response';
@@ -71,7 +71,12 @@ export class SharingController {
 
   @Post('friend-invites')
   @HttpCode(201)
-  @ApiOperation({ summary: '초대 링크 만들기(1회용, 7일). 쓸 수 있는 링크는 5개까지' })
+  // 체험 계정은 실제 사용자와 친구가 될 수 없다 (DEC-113)
+  @NoGuest()
+  @ApiOperation({
+    summary:
+      '초대 링크 만들기(1회용, 7일). 쓸 수 있는 링크는 5개까지. 체험 계정은 422 DEMO_NOT_ALLOWED',
+  })
   @ApiCreatedResponse({ type: FriendInviteDto })
   createInvite(@CurrentUser() user: User): Promise<FriendInviteDto> {
     return this.friends.createInvite(user);
@@ -96,8 +101,10 @@ export class SharingController {
 
   @Post('friend-invites/:code/accept')
   @HttpCode(200)
+  @NoGuest()
   @ApiOperation({
-    summary: '초대 수락 → 즉시 친구. 내 링크·이미 친구는 422, 쓸 수 없는 링크는 404',
+    summary:
+      '초대 수락 → 즉시 친구. 내 링크·이미 친구는 422, 쓸 수 없는 링크는 404. 체험 계정은 422 DEMO_NOT_ALLOWED',
   })
   @ApiOkResponse({ type: FriendDto })
   acceptInvite(@CurrentUser() user: User, @Param('code') code: string): Promise<FriendDto> {

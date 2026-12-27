@@ -49,6 +49,10 @@ services:
       AI_MONTHLY_BUDGET_USD: ${AI_MONTHLY_BUDGET_USD:-}
       AI_DAILY_LIMIT_PER_USER: ${AI_DAILY_LIMIT_PER_USER:-}
       AI_TIMEOUT_MS: ${AI_TIMEOUT_MS:-}
+      # 체험 계정 (DEC-113). true 로 켜야 '로그인 없이 체험하기' 가 보인다. 비우면 꺼진 채로 뜬다
+      DEMO_ENABLED: ${DEMO_ENABLED:-}
+      DEMO_TTL_HOURS: ${DEMO_TTL_HOURS:-}
+      DEMO_MAX_ACTIVE: ${DEMO_MAX_ACTIVE:-}
       # DEV_LOGIN_ENABLED 는 운영에 넣지 않는다(켜져 있으면 API 가 부팅을 거부한다, DEC-067)
     volumes:
       # VM 의 ~/diet/data/photos. 컨테이너를 새로 만들어도 사진이 남는다. 컨테이너는 uid 1000(node)으로 쓰므로

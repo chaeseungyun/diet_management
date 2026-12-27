@@ -103,6 +103,8 @@ model User {
   avatarId        String?         @map("avatar_id") @db.Uuid
   /// 식사 사진 AI 추정에 동의한 시각 (DEC-106). null = 동의하지 않음(철회 포함). 동의해야 추정을 쓸 수 있다
   aiConsentAt     DateTime?       @map("ai_consent_at") @db.Timestamptz(6)
+  /// 체험 계정이 끝나는 시각 (DEC-113). null = 일반 계정. 지나면 모든 요청을 거부하고 매일 정리 작업이 계정과 데이터를 지운다
+  guestExpiresAt  DateTime?       @map("guest_expires_at") @db.Timestamptz(6)
 
   goals                  GoalHistory[]
   products               Product[]
@@ -128,6 +130,7 @@ model User {
   commentLikes           CommentLike[]
   aiUsages               AiUsage[]
 
+  @@index([guestExpiresAt])
   @@map("users")
 }
 

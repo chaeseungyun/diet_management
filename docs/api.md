@@ -26,7 +26,9 @@
 | `GET /auth/kakao` | 카카오 로그인 시작. OAuth state 생성 후 리다이렉트 | 상태 전이 §7 |
 | `GET /auth/kakao/callback` | 카카오에 등록하는 리다이렉트 URI. state·허용 리다이렉트 검증, `User` upsert, JWT 쿠키 발급 후 웹 `/`로 302 | 실패는 `/login?error=1`로 302(사유 비노출). 웹 처리 화면 없음(**D-14**). 개발 중 URI는 `localhost`(D-07) |
 | `POST /auth/logout` | 쿠키 삭제(서버 상태 없음). 만료 전 토큰의 강제 무효화는 1차 범위 밖 | 비인증 허용, Origin 검사 적용. 로컬 임시 입력 삭제는 프런트 책임 |
-| `GET /me` | 프로필(`nickname`·`statusMessage`·`avatarId`, DEC-104)·시간대·온보딩 완료 여부 | |
+| `GET /auth/demo` | **구현(2026-12-27, DEC-113)**. 체험 계정을 만들 수 있는지 `{ enabled, ttlHours }` | 비인증 허용. 화면이 '체험하기' 버튼을 그릴지 정하는 데 쓴다 |
+| `POST /auth/demo` | **구현(DEC-113)**. 체험 계정을 만들고 예시 데이터를 넣은 뒤 JWT 쿠키 발급, 웹 `/` 로 303 | 비인증 허용, 폼 POST(Origin 검사 적용). 살아 있는 체험 쿠키가 있으면 새로 만들지 않고 303. 만들 수 없으면(IP 당 1시간 5개·동시 `DEMO_MAX_ACTIVE`·실패) `/login?demo=busy` 로 303. `DEMO_ENABLED` 가 꺼져 있으면 404. 쿠키 수명은 계정 만료 시각까지 |
+| `GET /me` | 프로필(`nickname`·`statusMessage`·`avatarId`, DEC-104)·시간대·온보딩 완료 여부·`guestExpiresAt`(체험 계정이면 지워지는 시각, 아니면 null, DEC-113) | 체험 계정은 `@NoGuest()` 엔드포인트(친구 초대 만들기·받기, AI 동의·추정)에서 `422 DEMO_NOT_ALLOWED`, 만료 뒤에는 모든 요청이 401 |
 | `PATCH /me` | 닉네임·시간대·`activeSlots`(쓰는 끼니, 1개 이상, D-18) 수정, `onboarded: true`로 첫 설정(S-03) 완료 표시 | 시간대 변경 시 pending 알림 재예약(단계 2) |
 | `PUT /me/profile` | **구현(2026-11-22, DEC-104)**. 프로필 저장(multipart): `nickname`(필수, 1~30자)·`statusMessage`(한 줄 60자, 없거나 비면 지움)·`file`(사진, 선택)·`removeAvatar`(선택) → `MeDto`. 요청 하나로 통째로 바꾼다 | `file` 이 없으면 사진은 그대로, `removeAvatar=true` 면 지움. 사진은 JPEG·PNG·WebP 10 MB(초과 413), 읽을 수 없으면 `422 PHOTO_UNSUPPORTED` 이고 글자도 바뀌지 않는다. 사진 바꾸기 하루 10번 초과 `422 PHOTO_DAILY_LIMIT`, 저장 공간 가득 `422 PHOTO_STORAGE_FULL`. 사진은 만료 없이 보관 |
 | `GET /profiles/{userId}` | **구현(DEC-104)**. 프로필 보기 `ProfileDto`: `userId`·`nickname`·`statusMessage`·`avatarId`·`isMe`·`isFriend` | 본인·친구·같은 친구가 있는 사람만. 끼니 공개 범위와 무관. 차단·탈퇴·남·없는 id 는 같은 404 |

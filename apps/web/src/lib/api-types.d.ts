@@ -931,7 +931,7 @@ export interface paths {
         /** 아직 쓸 수 있는 내 초대 링크 */
         get: operations["SharingController_invites"];
         put?: never;
-        /** 초대 링크 만들기(1회용, 7일). 쓸 수 있는 링크는 5개까지 */
+        /** 초대 링크 만들기(1회용, 7일). 쓸 수 있는 링크는 5개까지. 체험 계정은 422 DEMO_NOT_ALLOWED */
         post: operations["SharingController_createInvite"];
         delete?: never;
         options?: never;
@@ -965,7 +965,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 초대 수락 → 즉시 친구. 내 링크·이미 친구는 422, 쓸 수 없는 링크는 404 */
+        /** 초대 수락 → 즉시 친구. 내 링크·이미 친구는 422, 쓸 수 없는 링크는 404. 체험 계정은 422 DEMO_NOT_ALLOWED */
         post: operations["SharingController_acceptInvite"];
         delete?: never;
         options?: never;
@@ -1276,8 +1276,26 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 식사 사진·설명으로 메뉴 줄 초안 추정. 저장하지 않는다. 503 AI_UNAVAILABLE, 422 AI_CONSENT_REQUIRED·AI_DAILY_LIMIT·AI_BUDGET_EXCEEDED·MEAL_PHOTO_UNREADABLE, 502 AI_UPSTREAM, 남의 사진·지운 사진은 404 */
+        /** 식사 사진·설명으로 메뉴 줄 초안 추정. 저장하지 않는다. 503 AI_UNAVAILABLE, 422 AI_CONSENT_REQUIRED·AI_DAILY_LIMIT·AI_BUDGET_EXCEEDED·MEAL_PHOTO_UNREADABLE·DEMO_NOT_ALLOWED(체험 계정), 502 AI_UPSTREAM, 남의 사진·지운 사진은 404 */
         post: operations["AiController_estimateMeal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/demo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 체험 계정을 쓸 수 있는가(로그인 불필요) */
+        get: operations["DemoController_status"];
+        put?: never;
+        /** 체험 계정 만들기(로그인 불필요). 예시 데이터가 든 일회용 계정을 만들고 세션 쿠키를 심은 뒤 웹 `/` 로 303. 이미 살아 있는 체험 세션이면 새로 만들지 않는다. 만들 수 없으면(잦은 요청·상한) `/login?demo=busy` 로 303. 꺼져 있으면 404 */
+        post: operations["DemoController_start"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1307,6 +1325,12 @@ export interface components {
             activeSlots: ("breakfast" | "lunch" | "afternoon_snack" | "dinner" | "evening_snack")[];
             /** Format: date-time */
             createdAt: string;
+            /**
+             * Format: date-time
+             * @description 체험 계정이 끝나는 시각 (DEC-113). 일반 계정은 null.
+             *     값이 있으면 화면이 '체험 중' 띠를 그리고, 이 시각 뒤에는 모든 요청이 401 이다
+             */
+            guestExpiresAt: string | null;
         };
         UpdateMeDto: {
             /** @example 승윤 */
@@ -2715,6 +2739,10 @@ export interface components {
             /** @description 이 호출 뒤 오늘 더 쓸 수 있는 횟수 */
             remainingToday: number;
         };
+        DemoStatusDto: {
+            enabled: boolean;
+            ttlHours: number;
+        };
         ErrorFieldDto: {
             field: string;
             rule: string;
@@ -2722,7 +2750,7 @@ export interface components {
         ErrorDto: {
             statusCode: number;
             /** @enum {string} */
-            code: "BAD_REQUEST" | "UNAUTHENTICATED" | "FORBIDDEN" | "NOT_FOUND" | "CONFLICT" | "VALIDATION_FAILED" | "PAYLOAD_TOO_LARGE" | "SERVICE_UNAVAILABLE" | "INTERNAL" | "CSRF_REJECTED" | "IDEMPOTENCY_KEY_REUSED" | "FUTURE_DATE" | "UNIT_LABEL_REQUIRED" | "UNIT_NOT_ALLOWED" | "STOCK_UNIT_LOCKED" | "UNIT_SETTINGS_IN_USE" | "PRODUCT_ARCHIVED" | "PRODUCT_IN_TEMPLATE" | "PRODUCT_NOT_STOCK_TRACKED" | "NUTRITION_MISSING" | "PURCHASE_NOT_ORDERED" | "TEMPLATE_REQUIRED" | "TEMPLATE_ARCHIVED" | "TEMPLATE_IN_PLAN" | "RECORD_CONFLICT" | "EMPTY_HOME_MEAL" | "OUTSIDE_MENU_REQUIRED" | "QUANTITY_REQUIRED" | "DAY_HAS_UNRECORDED" | "BEFORE_SIGNUP" | "PHOTO_UNSUPPORTED" | "PHOTO_DAILY_LIMIT" | "PHOTO_RECORD_LIMIT" | "PHOTO_RECORD_NOT_EATEN" | "PHOTO_STORAGE_FULL" | "AI_UNAVAILABLE" | "AI_CONSENT_REQUIRED" | "AI_DAILY_LIMIT" | "AI_BUDGET_EXCEEDED" | "AI_UPSTREAM" | "MEAL_PHOTO_UNREADABLE" | "FRIEND_INVITE_OWN" | "FRIEND_ALREADY" | "FRIEND_INVITE_LIMIT" | "FRIEND_LIMIT" | "COMMENT_LIMIT" | "WEIGHT_EXISTS" | "NOTIFY_TIME_REQUIRED" | "PUSH_ENDPOINT_INVALID" | "PUSH_NOT_CONFIGURED";
+            code: "BAD_REQUEST" | "UNAUTHENTICATED" | "FORBIDDEN" | "NOT_FOUND" | "CONFLICT" | "VALIDATION_FAILED" | "PAYLOAD_TOO_LARGE" | "SERVICE_UNAVAILABLE" | "INTERNAL" | "CSRF_REJECTED" | "IDEMPOTENCY_KEY_REUSED" | "FUTURE_DATE" | "UNIT_LABEL_REQUIRED" | "UNIT_NOT_ALLOWED" | "STOCK_UNIT_LOCKED" | "UNIT_SETTINGS_IN_USE" | "PRODUCT_ARCHIVED" | "PRODUCT_IN_TEMPLATE" | "PRODUCT_NOT_STOCK_TRACKED" | "NUTRITION_MISSING" | "PURCHASE_NOT_ORDERED" | "TEMPLATE_REQUIRED" | "TEMPLATE_ARCHIVED" | "TEMPLATE_IN_PLAN" | "RECORD_CONFLICT" | "EMPTY_HOME_MEAL" | "OUTSIDE_MENU_REQUIRED" | "QUANTITY_REQUIRED" | "DAY_HAS_UNRECORDED" | "BEFORE_SIGNUP" | "PHOTO_UNSUPPORTED" | "PHOTO_DAILY_LIMIT" | "PHOTO_RECORD_LIMIT" | "PHOTO_RECORD_NOT_EATEN" | "PHOTO_STORAGE_FULL" | "AI_UNAVAILABLE" | "AI_CONSENT_REQUIRED" | "AI_DAILY_LIMIT" | "AI_BUDGET_EXCEEDED" | "AI_UPSTREAM" | "MEAL_PHOTO_UNREADABLE" | "FRIEND_INVITE_OWN" | "FRIEND_ALREADY" | "FRIEND_INVITE_LIMIT" | "FRIEND_LIMIT" | "COMMENT_LIMIT" | "WEIGHT_EXISTS" | "NOTIFY_TIME_REQUIRED" | "PUSH_ENDPOINT_INVALID" | "PUSH_NOT_CONFIGURED" | "DEMO_NOT_ALLOWED";
             message: string;
             fields?: components["schemas"]["ErrorFieldDto"][];
         };
@@ -4892,6 +4920,43 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["MealEstimateResponseDto"];
                 };
+            };
+        };
+    };
+    DemoController_status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DemoStatusDto"];
+                };
+            };
+        };
+    };
+    DemoController_start: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 웹으로 이동 */
+            303: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

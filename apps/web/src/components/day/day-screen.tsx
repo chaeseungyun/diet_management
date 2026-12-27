@@ -24,6 +24,7 @@ export async function DayScreen({
   today,
   meId,
   openExtra = false,
+  notice,
 }: {
   date: string;
   today: string;
@@ -31,6 +32,8 @@ export async function DayScreen({
   meId: string;
   /** '+ 식사 추가 → 추가 간식' 으로 들어왔을 때 간식 시트를 열어 둔다 */
   openExtra?: boolean;
+  /** 화면 맨 위 안내(체험 계정의 둘러보기 안내, DEC-113) */
+  notice?: React.ReactNode;
 }) {
   // ⑨ 친구 오늘 줄은 오늘 화면에서만 (sharing-plan §7)
   const [day, socials, sharing, friends] = await Promise.all([
@@ -105,6 +108,8 @@ export async function DayScreen({
           <PushBanner />
         </>
       ) : null}
+
+      {notice}
 
       <FriendsToday friends={friends} />
 

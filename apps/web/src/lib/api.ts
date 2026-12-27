@@ -30,6 +30,20 @@ export async function apiGet<T>(path: string): Promise<T> {
   return (await res.json()) as T;
 }
 
+/**
+ * 체험 계정을 만들 수 있는가 (DEC-113). 꺼져 있거나 물어보지 못하면 null: '체험하기' 버튼을 그리지 않는다.
+ */
+export async function getDemoStatus(): Promise<Schemas['DemoStatusDto'] | null> {
+  try {
+    const res = await apiFetch('/auth/demo');
+    if (!res.ok) return null;
+    const status = (await res.json()) as Schemas['DemoStatusDto'];
+    return status.enabled ? status : null;
+  } catch {
+    return null;
+  }
+}
+
 /** 로그인 사용자. 미인증이면 null. */
 export async function getMe(): Promise<MeDto | null> {
   const res = await apiFetch('/me');

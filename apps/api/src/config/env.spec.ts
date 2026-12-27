@@ -37,6 +37,28 @@ describe('loadEnv', () => {
     );
   });
 
+  it('demo accounts are off by default and may be on in production (DEC-113)', () => {
+    const off = loadEnv(base);
+    expect(off.demoEnabled).toBe(false);
+    expect(off.DEMO_TTL_HOURS).toBe(24);
+    expect(off.DEMO_MAX_ACTIVE).toBe(100);
+    // docker compose 가 넘기는 빈 문자열은 기본값이다
+    const blank = loadEnv({ ...base, DEMO_ENABLED: '', DEMO_TTL_HOURS: '', DEMO_MAX_ACTIVE: '' });
+    expect([blank.demoEnabled, blank.DEMO_TTL_HOURS, blank.DEMO_MAX_ACTIVE]).toEqual([
+      false,
+      24,
+      100,
+    ]);
+    const on = loadEnv({
+      ...base,
+      NODE_ENV: 'production',
+      DEMO_ENABLED: 'true',
+      DEMO_TTL_HOURS: '6',
+    });
+    expect([on.demoEnabled, on.DEMO_TTL_HOURS]).toEqual([true, 6]);
+    expect(() => loadEnv({ ...base, DEMO_TTL_HOURS: '0' })).toThrow(/DEMO_TTL_HOURS/);
+  });
+
   describe('VAPID (DEC-074)', () => {
     const ecdh = createECDH('prime256v1');
     ecdh.generateKeys();

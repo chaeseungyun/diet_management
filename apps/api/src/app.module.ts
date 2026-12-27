@@ -22,6 +22,7 @@ import { PhotosModule } from './photos/photos.module';
 import { SharingModule } from './sharing/sharing.module';
 import { ProfileModule } from './profile/profile.module';
 import { AiModule } from './ai/ai.module';
+import { DemoModule } from './demo/demo.module';
 
 @Module({})
 export class AppModule {
@@ -56,6 +57,8 @@ export class AppModule {
         ProfileModule,
         // 단계 6 식사 사진 AI 추정 (DEC-105~108)
         AiModule,
+        // 체험 계정 (DEC-113)
+        DemoModule,
       ],
       controllers: [HealthController],
     };

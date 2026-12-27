@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { AiUsageService } from '../ai/ai-usage.service';
+import { DemoService } from '../demo/demo.service';
 import { AvatarsService } from '../photos/avatars.service';
 import { PhotosService, type PhotoCleanupResult } from '../photos/photos.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -24,6 +25,7 @@ export class MaintenanceService {
     private readonly photos: PhotosService,
     private readonly avatars: AvatarsService,
     private readonly aiUsage: AiUsageService,
+    private readonly demo: DemoService,
   ) {}
 
   @Cron('0 4 * * *', { name: 'daily-cleanup', timeZone: 'Asia/Seoul' })
@@ -45,7 +47,16 @@ export class MaintenanceService {
     avatars: number | null;
     /** AI 사용량 정리 (DEC-109): 닫지 못한 예약, 보관 기간이 지난 행, 이번 달 지출(USD). 실패하면 null */
     ai: { abandoned: number; deleted: number; monthUsd: number } | null;
+    /** 만료돼 지운 체험 계정 수 (DEC-113). 실패하면 null */
+    guests: number | null;
   }> {
+    // 만료된 체험 계정을 먼저 지운다: 뒤의 정리가 그 계정의 행·파일을 다시 볼 필요가 없다
+    let guests: number | null = null;
+    try {
+      guests = await this.demo.purgeExpired(now);
+    } catch (e) {
+      this.log.error(`guest purge failed: ${e instanceof Error ? e.message : String(e)}`);
+    }
     const keys = await this.prisma.idempotencyKey.deleteMany({ where: { expiresAt: { lt: now } } });
     const cutoff = new Date(now.getTime() - DELIVERY_RETENTION_DAYS * 86_400_000);
     const deliveries = await this.prisma.notificationDelivery.deleteMany({
@@ -77,9 +88,10 @@ export class MaintenanceService {
       photos,
       avatars,
       ai,
+      guests,
     };
     this.log.log(
-      `daily cleanup idempotencyKeys=${result.idempotencyKeys} deliveries=${result.deliveries} alertResets=${result.alertResets} photos=${JSON.stringify(photos)} avatars=${avatars} ai=${JSON.stringify(ai)}`,
+      `daily cleanup idempotencyKeys=${result.idempotencyKeys} deliveries=${result.deliveries} alertResets=${result.alertResets} photos=${JSON.stringify(photos)} avatars=${avatars} ai=${JSON.stringify(ai)} guests=${guests}`,
     );
     return result;
   }

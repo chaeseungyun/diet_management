@@ -223,6 +223,8 @@ export const ERROR_CODES = [
   'NOTIFY_TIME_REQUIRED',
   'PUSH_ENDPOINT_INVALID',
   'PUSH_NOT_CONFIGURED',
+  // 체험 계정 (DEC-113)
+  'DEMO_NOT_ALLOWED',
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];
 

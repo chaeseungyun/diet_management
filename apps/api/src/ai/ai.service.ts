@@ -36,11 +36,13 @@ export class AiService {
 
   async status(user: User, now: Date = new Date()): Promise<AiStatusDto> {
     const dto = new AiStatusDto();
-    dto.mealEstimate = this.env.aiEnabled;
+    // 체험 계정에는 기능이 꺼진 것으로 알린다: 화면이 버튼을 그리지 않는다 (DEC-113)
+    const enabled = this.env.aiEnabled && user.guestExpiresAt === null;
+    dto.mealEstimate = enabled;
     dto.consented = user.aiConsentAt !== null;
     dto.consentedAt = user.aiConsentAt ? user.aiConsentAt.toISOString() : null;
     dto.dailyLimit = this.env.AI_DAILY_LIMIT_PER_USER;
-    dto.remainingToday = this.env.aiEnabled ? await this.usage.remainingToday(user, now) : 0;
+    dto.remainingToday = enabled ? await this.usage.remainingToday(user, now) : 0;
     return dto;
   }
 

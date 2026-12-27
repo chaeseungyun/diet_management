@@ -7,5 +7,7 @@ import { PurchasesService } from './purchases.service';
   imports: [ProductsModule],
   controllers: [PurchasesController],
   providers: [PurchasesService],
+  // 체험 계정의 예시 데이터가 구매·입고를 같은 서비스로 만든다 (DEC-113)
+  exports: [PurchasesService],
 })
 export class PurchasesModule {}
