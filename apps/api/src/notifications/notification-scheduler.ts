@@ -51,6 +51,21 @@ const SCHEDULED_TYPES = [
   'day_complete',
 ] as const satisfies readonly NotificationType[];
 
+/**
+ * 만료된 체험 계정이 아닌 사용자 (DEC-113). 만료된 체험 계정은 들어올 수 없으므로(AuthGuard 401)
+ * 매일 정리가 지우기 전이라도 알림을 보내지 않는다.
+ */
+const notExpiredGuest = (now: Date): Prisma.UserWhereInput => ({
+  OR: [{ guestExpiresAt: null }, { guestExpiresAt: { gt: now } }],
+});
+
+/** 알림을 받을 사용자: 탈퇴하지 않았고 만료된 체험 계정이 아니며 살아 있는 구독이 있다 */
+const reachable = (now: Date): Prisma.UserWhereInput => ({
+  deletedAt: null,
+  ...notExpiredGuest(now),
+  pushSubscriptions: { some: { revokedAt: null } },
+});
+
 /** 하루 완료·소진 알림 묶음의 유니크 키 */
 const DAY_KEY = 'day';
 const BUNDLE_KEY = 'bundle';
@@ -138,6 +153,7 @@ export class NotificationScheduler {
         status: 'pending',
         scheduledAt: { gte: windowStart, lte: now },
         attempts: { lt: MAX_ATTEMPTS },
+        user: notExpiredGuest(now),
         OR: [
           { lastAttemptAt: null },
           { lastAttemptAt: { lt: new Date(now.getTime() - LEASE_MS) } },
@@ -156,7 +172,7 @@ export class NotificationScheduler {
 
     // 3. 새 알림: 활성 구독이 있는 사용자만. 하루 완료·소진 알림은 설정 행이 없어도 켜진 것으로 본다
     const users = await this.prisma.user.findMany({
-      where: { deletedAt: null, pushSubscriptions: { some: { revokedAt: null } } },
+      where: reachable(now),
       include: { notificationSettings: true },
     });
     for (const user of users) {
@@ -388,7 +404,7 @@ export class NotificationScheduler {
   ): Promise<boolean | null> {
     if (!this.env.pushEnabled) return null;
     const user = await this.prisma.user.findFirst({
-      where: { id: userId, deletedAt: null, pushSubscriptions: { some: { revokedAt: null } } },
+      where: { id: userId, ...reachable(now) },
       include: { notificationSettings: { where: { kind } } },
     });
     if (!user) return null;

@@ -5,6 +5,7 @@
  * 사용자 격리, 상한·잦은 요청, 만료 뒤 401 과 삭제(남는 행·파일 없음, 일반 계정은 그대로).
  */
 import { INestApplication } from '@nestjs/common';
+import { createECDH } from 'node:crypto';
 import { existsSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import request from 'supertest';
@@ -24,6 +25,8 @@ import {
   demoInstant,
 } from '../src/domain/demo-seed';
 import { MaintenanceService } from '../src/maintenance/maintenance.service';
+import { NotificationScheduler } from '../src/notifications/notification-scheduler';
+import type { PushPayload, PushSender, SendResult } from '../src/notifications/push-sender';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { WEB, api, createApp, login, setCookies, testEnv } from './helpers';
 
@@ -408,6 +411,92 @@ describe('demo guest accounts', () => {
       expect(res.headers['location']).toBe(`${WEB}/login?demo=busy`);
       expect(res.headers['set-cookie']).toBeUndefined();
       expect(await prisma.user.count()).toBe(count);
+    });
+  });
+
+  describe('notifications', () => {
+    let app: INestApplication;
+    let prisma: PrismaService;
+    let server: Parameters<typeof request>[0];
+    const sent: PushPayload[] = [];
+    const sender: PushSender = {
+      async send(_target, payload): Promise<SendResult> {
+        sent.push(payload);
+        return { kind: 'ok', status: 201 };
+      },
+    };
+
+    beforeAll(async () => {
+      const ecdh = createECDH('prime256v1');
+      ecdh.generateKeys();
+      ({ app, prisma } = await createApp({
+        env: {
+          ...DEMO_ENV,
+          VAPID_PUBLIC_KEY: ecdh.getPublicKey().toString('base64url'),
+          VAPID_PRIVATE_KEY: ecdh.getPrivateKey().toString('base64url'),
+          VAPID_SUBJECT: 'mailto:ops@example.com',
+        },
+        pushSender: sender,
+      }));
+      server = app.getHttpServer();
+      await truncate(prisma);
+    });
+    afterAll(async () => {
+      await truncate(prisma);
+      await app.close();
+    });
+
+    it('stops notifying a guest once it has expired, before the cleanup removes it', async () => {
+      const res = await startDemo(server).expect(303);
+      const guest = api(server, `session=${setCookies(res)['session']}`);
+      const me = (await guest.get('/me').expect(200)).body as { id: string };
+      // 저녁은 모든 요일에 식단 끼니이고, 예시 데이터는 오늘 저녁을 기록하지 않는다
+      await guest
+        .put('/notification-settings/dinner')
+        .send({ enabled: true, notifyMinute: 19 * 60 })
+        .expect(200);
+      await guest
+        .post('/push/subscriptions')
+        .send({
+          endpoint: 'https://fcm.googleapis.com/fcm/send/demo-guest',
+          keys: {
+            p256dh: 'BOr5x2bD0z7xXq9vY1kq0y6sQ0b0lQe2c4c1s3m5n7p9r1t3v5x7',
+            auth: 'k3Jz8wQ1u5Yt2Pq9Lm4NcA',
+          },
+        })
+        .expect(200);
+
+      const scheduler = app.get(NotificationScheduler);
+      const today = buildDemoPlan(new Date()).today;
+      const dinnerTime = demoInstant(today, '19:00');
+      const claim = {
+        type: 'friend_accepted' as const,
+        targetDate: today,
+        targetKey: 'e2e',
+        slot: null,
+        seq: 0,
+        scheduledAt: dinnerTime,
+        payload: { title: 't', body: 'b', url: '/', tag: 'e2e' },
+      };
+      const rows = () => prisma.notificationDelivery.count({ where: { userId: me.id } });
+
+      // 만료된 뒤: 매분 판정도, 바로 보내기(친구 소식 경로)도 보내지 않는다
+      const realExpiry = (await prisma.user.findUniqueOrThrow({ where: { id: me.id } }))
+        .guestExpiresAt;
+      await prisma.user.update({
+        where: { id: me.id },
+        data: { guestExpiresAt: new Date(dinnerTime.getTime() - 60_000) },
+      });
+      expect(await scheduler.tick(dinnerTime)).toMatchObject({ claimed: 0, sent: 0 });
+      expect(await scheduler.sendNow(me.id, 'social', claim, dinnerTime)).toBeNull();
+      expect(sent).toHaveLength(0);
+      expect(await rows()).toBe(0);
+
+      // 같은 시각이라도 만료 전이면 보낸다(위에서 안 보낸 까닭이 만료뿐임을 확인)
+      await prisma.user.update({ where: { id: me.id }, data: { guestExpiresAt: realExpiry } });
+      expect(await scheduler.tick(dinnerTime)).toMatchObject({ claimed: 1, sent: 1 });
+      expect(sent).toHaveLength(1);
+      expect(sent[0]?.tag).toBe(`meal-${today}-dinner`);
     });
   });
 
