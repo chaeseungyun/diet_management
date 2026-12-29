@@ -356,6 +356,13 @@ VM 에서 `docker compose -f deploy/docker-compose.yml --env-file deploy/.env ex
 - 남은 것: 계량 표본 10~15끼 평가(`eval:meal`, effort·채택 기준·Haiku 비교), 키 만료일 기록(§9), 배포 뒤 아이폰 실기기 확인(사진 올리기 → 채우기 → 저장).
 - 로컬 참고: `apps/api/.env` 의 VAPID 값이 일부만 채워져 있으면(공개키·개인키·주소 중 하나라도 비면) API 가 `Invalid environment: VAPID_…` 로 뜨지 않는다. 연결 확인·평가 스크립트는 푸시 설정을 보지 않으므로 그 상태에서도 돈다. `.env` 를 고치지 않고 화면을 띄워 보려면 API 를 시작하는 셸에서만 `VAPID_PUBLIC_KEY`·`VAPID_PRIVATE_KEY` 를 임시 키 쌍으로 준다(프로세스 환경 변수가 `.env` 보다 먼저다).
 
+## 10-5. 체험 계정 상태 (2026-12-29)
+
+- 운영에서 켬(DEC-113, §4-4): 사용자가 VM `deploy/.env` 에 `DEMO_ENABLED=true` 를 넣었다. `DEMO_TTL_HOURS`·`DEMO_MAX_ACTIVE` 는 기본값(24시간·100개).
+- 밖에서 확인(2026-12-29, curl): `GET /api/v1/auth/demo` → `{"enabled":true,"ttlHours":24}`, `/demo` 200, `/login` 에 '로그인 없이 체험하기' 버튼. `POST /api/v1/auth/demo`(Origin 헤더 포함) → 303 `/` 와 쿠키, 그 쿠키로 `GET /me`·`GET /days/2026-12-29`·`/` 모두 200 이고 예시 데이터(아침 '오트밀 아침' 먹었음)가 들어 있다. 이 확인으로 체험 계정 하나가 생겼고 24시간 뒤 만료돼 다음 04:00 정리가 지운다.
+- 걸린 시간: `POST` 요청부터 303 까지 2.7초(TLS 연결 포함, 한 번 잰 값). DEC-113 재검토 조건(운영에서 3초 초과)에 가깝다 — 서버 쪽 시간은 `logs api | grep "demo started"` 의 `ms=` 로 본다.
+- 남은 것: 브라우저·아이폰에서 '체험 시작하기' → 띠·둘러보기 안내가 보이는지 눈으로 확인, 로그의 `demo started ... ms=` 값 확인. 체험-2·체험-3 은 제안 상태 그대로(DEC-113).
+
 ## 11. 단계 0 상태 (2026-11-05)
 
 - 완료: 모노레포, 카카오 로그인(API 콜백·JWT 쿠키), 사용자 격리·CSRF·소프트 삭제, `/me`, `/health`, Swagger·OpenAPI 타입 생성, 마이그레이션, e2e 11건·단위 13건 통과, 로컬 API·웹 기동 확인, 실제 카카오 앱으로 로그인 확인(2026-11-05), Dockerfile·Compose·Caddyfile·CI·백업 스크립트 작성.
