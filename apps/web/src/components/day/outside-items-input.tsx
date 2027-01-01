@@ -188,7 +188,7 @@ export function outsideLinesKey(lines: OutsideLine[]) {
   return filled(lines).map((l) => [l.name.trim(), ...FIELDS.map(([k]) => l[k].trim())]);
 }
 
-/** 메뉴 여러 줄 입력: 줄마다 이름 + 열량·탄단지(선택). 수량 칸은 없다 (DEC-103) */
+/** 메뉴 여러 줄 입력: 줄마다 이름 + 열량·탄단지(선택, 비우면 미상). 수량 칸은 없다 (DEC-103) */
 export function OutsideItemsInput({
   lines,
   onChange,
@@ -237,6 +237,8 @@ export function OutsideItemsInput({
                   inputMode="decimal"
                   step="any"
                   min={0}
+                  // 비운 칸은 미상(null)으로 남는다는 것을 문장 대신 칸 안의 줄표로 보인다 (DEC-115)
+                  placeholder="–"
                   value={l[k]}
                   onChange={(e) => set(l.key, { [k]: e.target.value })}
                 />
@@ -254,10 +256,6 @@ export function OutsideItemsInput({
           <Plus className="size-4" /> 메뉴 추가
         </Button>
       ) : null}
-      <p className="text-xs text-muted-foreground">
-        비운 칸은 &apos;미확인&apos; 으로 남습니다. 메뉴 이름만 적어도 영양 값이 저절로 채워지지는
-        않습니다.
-      </p>
     </div>
   );
 }

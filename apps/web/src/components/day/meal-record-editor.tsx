@@ -147,8 +147,8 @@ export function MealRecordEditor({
   const busyLabel = uploading ? '사진 올리는 중…' : estimating ? 'AI 분석 중…' : null;
   const [conflict, setConflict] = useState(false);
   const [planDialog, setPlanDialog] = useState(false);
-  // 기록 취소(미기록으로 되돌림)는 한 번 더 묻는다
-  const [confirmUndo, setConfirmUndo] = useState(false);
+  // 되돌릴 수 없는 것이 지워지는 전환은 한 번 더 묻는다: 기록 취소, 사진이 있는 기록을 '안 먹음' 으로 (DEC-115)
+  const [confirming, setConfirming] = useState<'unrecorded' | 'skipped' | null>(null);
 
   const eaten = record.status === 'eaten';
   const skipped = record.status === 'skipped';
@@ -200,7 +200,7 @@ export function MealRecordEditor({
   const dirty = draftKey(kind, items, lines) !== baseline;
   const noItems = kind === 'home' && items.length === 0;
   const eatenBlockedReason = noItems
-    ? "품목이 없으면 '먹었음' 으로 저장할 수 없습니다. 식단이나 식품을 추가하거나 '안 먹음' 을 고르세요."
+    ? '식단이나 식품을 하나 이상 넣어야 저장됩니다.'
     : kind === 'outside'
       ? outsideLinesProblem(lines)
       : null;
@@ -271,7 +271,7 @@ export function MealRecordEditor({
       if (e instanceof Error && 'status' in e && (e as { status: number }).status === 409)
         setConflict(true);
     } finally {
-      setConfirmUndo(false);
+      setConfirming(null);
       setBusy(false);
     }
   }
@@ -365,23 +365,11 @@ export function MealRecordEditor({
           },
         }}
       />
-      {eaten && photos.length > 0 ? (
-        <p className="text-xs text-muted-foreground">
-          &apos;안 먹음&apos; 으로 바꾸거나 기록을 취소하면 사진도 지워집니다.
-        </p>
-      ) : null}
     </div>
   );
   const eatenDisabled = busy || eaten || (editing && eatenBlocked);
-  const hint = eaten
-    ? "먹었음으로 기록됨. 내용을 고치면 아래 '변경 사항 저장' 으로 반영됩니다. '안 먹음' 으로 바꾸면 뺐던 양을 되돌립니다."
-    : skipped
-      ? "안 먹음으로 기록됨 (남은 양 변동 없음). 먹었으면 '먹었음' 을 누르세요."
-      : editing
-        ? "아래 내용을 채운 뒤 '먹었음으로 저장' 을 누르면 그대로 저장됩니다."
-        : isFree
-          ? "식단표에 없는 끼니입니다. 먹었으면 '먹었음' 을 눌러 무엇을 먹었는지 고르세요. 안 먹었으면 그냥 두어도 됩니다(집계에서 빠짐)."
-          : "계획대로 먹었으면 '먹었음' 한 번이면 됩니다. 다르게 먹었으면 아래 '다르게 먹었음' 을 누르세요.";
+  // '안 먹음'·기록 취소로 함께 지워지는 사진(보관 기간이 지난 자리는 잃을 것이 없다)
+  const photosToLose = eaten ? photos.filter((p) => !p.expired).length : 0;
 
   return (
     <div className="flex flex-col gap-4">
@@ -426,7 +414,7 @@ export function MealRecordEditor({
             type="button"
             aria-pressed={skipped}
             disabled={busy || skipped}
-            onClick={() => save('skipped')}
+            onClick={() => (photosToLose > 0 ? setConfirming('skipped') : void save('skipped'))}
             className={cn(
               'flex h-11 items-center justify-center gap-1 rounded-lg text-sm font-medium transition-colors',
               'disabled:cursor-default',
@@ -438,36 +426,35 @@ export function MealRecordEditor({
             <Minus className="size-4" />안 먹음
           </button>
         </div>
-        <p className="text-xs text-muted-foreground">{hint}</p>
-        {editing && !eaten && eatenBlockedReason ? (
-          <p className="text-xs text-warning-foreground">{eatenBlockedReason}</p>
-        ) : null}
         <div className="flex flex-wrap items-center gap-2">
           {record.stockCheckNeeded ? <Badge variant="warning">남은 양 확인 필요</Badge> : null}
           {recorded ? (
             <button
               type="button"
               disabled={busy}
-              onClick={() => setConfirmUndo(true)}
+              onClick={() => setConfirming('unrecorded')}
               className="inline-flex items-center gap-1 text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline disabled:opacity-50"
             >
               <Undo2 className="size-3" />
-              기록 취소 · 기록 전으로 되돌림{eaten ? ' (뺐던 양 복구)' : ''}
+              기록 취소
             </button>
           ) : null}
         </div>
-        {recorded && confirmUndo ? (
+        {recorded && confirming ? (
           <div className="flex flex-col gap-2 rounded-lg bg-muted p-3">
             <p className="text-sm">
-              이 끼니의 기록을 취소하고 기록 전으로 되돌리시겠습니까?
+              {confirming === 'skipped'
+                ? "'안 먹음' 으로 바꾸시겠습니까?"
+                : '이 끼니의 기록을 취소하고 기록 전으로 되돌리시겠습니까?'}
               {eaten ? ' 뺐던 양은 다시 채워집니다.' : ''}
+              {photosToLose > 0 ? ` 올린 사진 ${photosToLose}장도 지워집니다.` : ''}
             </p>
             <div className="grid grid-cols-2 gap-2">
-              <Button variant="outline" disabled={busy} onClick={() => setConfirmUndo(false)}>
+              <Button variant="outline" disabled={busy} onClick={() => setConfirming(null)}>
                 취소
               </Button>
-              <Button variant="destructive" disabled={busy} onClick={() => save('unrecorded')}>
-                되돌리기
+              <Button variant="destructive" disabled={busy} onClick={() => save(confirming)}>
+                {confirming === 'skipped' ? '바꾸기' : '되돌리기'}
               </Button>
             </div>
           </div>
@@ -485,12 +472,7 @@ export function MealRecordEditor({
       {!editing && !isFree ? (
         <Card>
           <CardContent className="flex flex-col gap-3 pt-4">
-            <div>
-              <h2 className="text-sm font-semibold">계획된 식단</h2>
-              <p className="mt-0.5 text-xs text-muted-foreground">
-                &apos;먹었음&apos; 을 누르면 이 내용 그대로 기록되고 남은 양에서 뺍니다.
-              </p>
-            </div>
+            <h2 className="text-sm font-semibold">계획된 식단</h2>
             {items.length === 0 ? (
               <p className="text-sm text-muted-foreground">품목 없음</p>
             ) : (
@@ -527,15 +509,13 @@ export function MealRecordEditor({
         </Card>
       ) : null}
 
-      {/* 기록 전 · 자유 끼니: 설명만. 입력은 '먹었음' → 선택 시트에서 시작한다 */}
+      {/* 기록 전 · 자유 끼니: 한 줄만. 무엇을 먹었는지는 '먹었음' → 선택 시트가 묻는다 */}
       {!editing && isFree ? (
         <Card>
           <CardContent className="flex flex-col gap-2 pt-4 text-sm">
             <p className="font-medium">자유 끼니</p>
             <p className="text-xs text-muted-foreground">
-              식단표에 넣지 않은 끼니입니다. 먹었으면 &apos;먹었음&apos; 을 눌러 식단에서 고르거나,
-              내 식품을 고르거나, 식단 외 식사(배달·외식·본가 집밥)로 기록합니다. 기록하면 그날
-              집계에 들어갑니다.
+              식단표에 없는 끼니입니다. 안 먹었으면 그냥 두어도 됩니다.
             </p>
           </CardContent>
         </Card>
@@ -545,17 +525,10 @@ export function MealRecordEditor({
       {editing ? (
         <Card>
           <CardContent className="flex flex-col gap-3 pt-4">
-            <div className="flex items-start justify-between gap-2">
-              <div>
-                <h2 className="text-sm font-semibold">
-                  {eaten ? '기록된 내용' : '먹었음으로 기록할 내용'}
-                </h2>
-                <p className="mt-0.5 text-xs text-muted-foreground">
-                  {eaten
-                    ? '고치면 아래 "변경 사항 저장" 으로 반영됩니다.'
-                    : '내 식품은 남은 양에서 빼고, 식단 외 식사는 메뉴명·영양을 적습니다(곁들인 내 식품만 뺍니다).'}
-                </p>
-              </div>
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-sm font-semibold">
+                {eaten ? '기록된 내용' : '먹었음으로 기록할 내용'}
+              </h2>
               {!eaten ? (
                 <Button
                   variant="ghost"
@@ -613,40 +586,42 @@ export function MealRecordEditor({
               />
             ) : null}
 
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-medium">
-                {kind === 'outside' ? '곁들인 내 식품' : '품목'}
-              </h3>
-              <div className="flex items-center gap-1">
-                {kind === 'home' ? (
+            {kind === 'outside' && items.length === 0 ? (
+              // 곁들인 내 식품은 대개 없다: 구역을 펼쳐 두지 않고 버튼 한 줄로 둔다. 설명은 고르는 시트가 한다 (DEC-115)
+              <Button
+                variant="ghost"
+                className="h-8 self-start px-2 text-xs"
+                onClick={() => setPicker(true)}
+              >
+                <Plus className="size-4" /> 곁들인 내 식품
+              </Button>
+            ) : (
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-medium">
+                  {kind === 'outside' ? '곁들인 내 식품' : '품목'}
+                </h3>
+                <div className="flex items-center gap-1">
+                  {kind === 'home' ? (
+                    <Button
+                      variant="ghost"
+                      className="h-8 px-2 text-xs"
+                      onClick={() => setTemplatePicker(true)}
+                    >
+                      <Plus className="size-4" /> 식단 추가
+                    </Button>
+                  ) : null}
                   <Button
                     variant="ghost"
                     className="h-8 px-2 text-xs"
-                    onClick={() => setTemplatePicker(true)}
+                    onClick={() => setPicker(true)}
                   >
-                    <Plus className="size-4" /> 식단 추가
+                    <Plus className="size-4" /> 품목 추가
                   </Button>
-                ) : null}
-                <Button
-                  variant="ghost"
-                  className="h-8 px-2 text-xs"
-                  onClick={() => setPicker(true)}
-                >
-                  <Plus className="size-4" /> 품목 추가
-                </Button>
+                </div>
               </div>
-            </div>
-            {kind === 'outside' ? (
-              <p className="-mt-2 text-xs text-muted-foreground">
-                식단 외 식사에 곁들여 먹은 내 식품만 적습니다. 이 항목만 남은 양에서 뺍니다.
-              </p>
-            ) : null}
-            {items.length === 0 ? (
-              <p className="text-sm text-muted-foreground">
-                {kind === 'home'
-                  ? "품목 없음. '식단 추가' 로 식단을 통째로 가져오거나 '품목 추가' 로 식품을 고르세요."
-                  : '품목 없음'}
-              </p>
+            )}
+            {kind === 'home' && items.length === 0 ? (
+              <p className="text-sm text-muted-foreground">품목 없음</p>
             ) : null}
             {items.map((it, idx) => (
               <div
@@ -716,13 +691,13 @@ export function MealRecordEditor({
             {kind === 'home' ? photoSection : null}
             {eaten ? (
               <p className="text-xs text-muted-foreground">
-                실제 합계:{' '}
+                {/* 합계는 저장된 기록의 것이다. 고치는 중이면 이름으로 그것을 알린다 */}
+                {dirty ? '고치기 전 합계' : '실제 합계'}:{' '}
                 {totals.missing > 0 && totals.kcal === 0
                   ? '열량 미확인'
                   : `${Math.round(totals.kcal)} kcal`}{' '}
                 · 단백질 {formatQuantity(totals.proteinG, 1)}g
-                {totals.missing > 0 ? ` · 미확인 ${totals.missing}건` : ''}. 저장하면 실제량
-                기준으로 다시 계산됩니다.
+                {totals.missing > 0 ? ` · 미확인 ${totals.missing}건` : ''}
               </p>
             ) : null}
           </CardContent>
@@ -745,10 +720,9 @@ export function MealRecordEditor({
           <Button size="lg" onClick={() => save('eaten')} disabled={busy || eatenBlocked}>
             {busyLabel ?? '변경 사항 저장'}
           </Button>
-          <p className="text-xs text-muted-foreground">
-            {eatenBlockedReason ??
-              '저장하면 이전에 뺀 남은 양을 되돌리고 새 품목·수량으로 다시 뺍니다.'}
-          </p>
+          {eatenBlockedReason ? (
+            <p className="text-xs text-muted-foreground">{eatenBlockedReason}</p>
+          ) : null}
         </div>
       ) : null}
 
@@ -824,7 +798,16 @@ export function MealRecordEditor({
         )}
       </Dialog>
 
-      <Dialog open={picker} onClose={() => setPicker(false)} title="품목 추가">
+      <Dialog
+        open={picker}
+        onClose={() => setPicker(false)}
+        title={kind === 'outside' ? '곁들인 내 식품' : '품목 추가'}
+      >
+        {kind === 'outside' ? (
+          <p className="text-xs text-muted-foreground">
+            식단 외 식사와 함께 먹은 내 식품을 고릅니다. 고른 만큼 남은 양에서 뺍니다.
+          </p>
+        ) : null}
         <ProductPicker
           autoFocus
           exclude={items.map((i) => i.productId)}

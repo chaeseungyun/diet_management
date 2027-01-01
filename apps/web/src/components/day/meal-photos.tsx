@@ -228,11 +228,6 @@ export function MealPhotos({
           </li>
         ) : null}
       </ul>
-      {edit && !compact ? (
-        <p className="text-xs text-muted-foreground">
-          사진은 최대 {PHOTO_MAX_RETENTION_DAYS}일 보관 뒤 자동 삭제됩니다. 기록·영양 값은 남습니다.
-        </p>
-      ) : null}
       <StatusBanner status={status} />
 
       <Dialog open={viewing !== null} onClose={() => setViewing(null)} title="식사 사진">
@@ -249,6 +244,13 @@ export function MealPhotos({
             height={viewing.height}
             className="max-h-[65dvh] w-full rounded-lg object-contain"
           />
+        ) : null}
+        {/* 보관 안내는 올리는 자리마다 두지 않고 사진을 크게 볼 때 보인다 (DEC-115) */}
+        {edit && viewing && !viewing.expired ? (
+          <p className="text-xs text-muted-foreground">
+            사진은 최대 {PHOTO_MAX_RETENTION_DAYS}일 보관 뒤 자동 삭제됩니다. 기록·영양 값은
+            남습니다.
+          </p>
         ) : null}
         {edit && viewing ? (
           <Button variant="outline" disabled={busy} onClick={() => remove(viewing)}>

@@ -24,10 +24,11 @@ type AiStatus = Schemas['AiStatusDto'];
 type EstimateResponse = Schemas['MealEstimateResponseDto'];
 
 /**
- * 버튼 이름. AI 가 무엇을(메뉴) 하는지가 누르기 전에 보여야 한다 (DEC-112).
- * 무엇으로 채우는지(사진·적어 둔 메뉴 이름)는 그때그때 달라 버튼 아래 한 줄이 말한다 (DEC-114)
+ * 버튼 이름. AI 가 무엇을 하는지가 누르기 전에 보여야 한다 (DEC-112).
+ * 채워지는 것은 열량·탄단지이고 그 값이 추정이라는 것을 이름이 말한다 (DEC-115: '메뉴 채우기' 는
+ * 이미 적어 둔 메뉴를 다시 채운다고 읽혔다). 무엇을 보내는지는 버튼이 눌리는지로 보인다
  */
-export const ESTIMATE_LABEL = 'AI로 메뉴 채우기';
+export const ESTIMATE_LABEL = 'AI로 영양 추정';
 
 /** 남은 횟수가 이만큼 이하일 때만 알려 준다 */
 const REMAINING_NOTICE = 3;
@@ -56,11 +57,13 @@ export function AiConsentNotice({ showWhereToTurnOff = true }: { showWhereToTurn
 }
 
 /**
- * 'AI로 메뉴 채우기' (단계 6b, DEC-106·110·112·114): 올려 둔 식사 사진과 이름만 적어 둔 메뉴로 메뉴 줄 초안을 채운다.
+ * 'AI로 영양 추정' (단계 6b, DEC-106·110·112·114·115): 올려 둔 식사 사진과 이름만 적어 둔 메뉴로 메뉴 줄 초안을 채운다.
  * 버튼은 하나이고 있는 것을 함께 보낸다: 사진만, 메뉴 이름만, 둘 다.
  * - 사진이 있으면 사진이 끼니 전체이므로 결과로 메뉴를 통째로 바꾼다(값을 적어 둔 줄이 있으면 먼저 묻는다).
  * - 사진이 없으면 이름만 적은 줄만 결과로 바꾸고 값을 적어 둔 줄은 그대로 둔다.
  * 메뉴 줄 아래에 둔다(사진 → 메뉴 → 이 버튼). 이 화면의 다른 문구에 맞춰 습니다체로 쓴다.
+ * 설명 문장은 평소에 두지 않는다 (DEC-115): 보낼 것이 없어 눌리지 않을 때, 오늘 횟수를 다 썼거나 얼마 남지 않았을 때만 한 줄.
+ * 추정값이라는 안내는 처음 한 번의 안내·동의 시트가 맡는다 (DEC-106).
  * 결과는 폼에만 들어가고, 사용자가 확인한 뒤 기록을 저장해야 기록이 된다.
  * 서버에 기능이 꺼져 있으면(`GET /ai/status` 의 mealEstimate=false) 아무것도 그리지 않는다.
  */
@@ -223,6 +226,19 @@ export function MealEstimate({
   // 버튼은 비활성이지만 흐려지면 움직임이 묻히므로 불투명도를 되돌린다
   const buttonClass = cn('self-start', busy && 'ai-busy disabled:opacity-100');
   const icon = <Sparkles className={cn('size-4 text-primary', busy && 'ai-twinkle')} />;
+  // 버튼 아래 한 줄은 눌리지 않는 이유와 남은 횟수뿐이다. 눌리는 동안·분석 중·채운 뒤에는 비운다 (DEC-115)
+  const helper = busy
+    ? null
+    : noQuota
+      ? '오늘 쓸 수 있는 AI 추정 횟수를 다 썼습니다.'
+      : [
+          nothingToSend ? '사진을 올리거나 메뉴 이름을 적으면 쓸 수 있습니다.' : null,
+          ai.consented && ai.remainingToday <= REMAINING_NOTICE
+            ? `오늘 ${ai.remainingToday}번 더 쓸 수 있습니다.`
+            : null,
+        ]
+          .filter(Boolean)
+          .join(' ') || null;
 
   return (
     <div className="flex flex-col gap-2">
@@ -249,28 +265,11 @@ export function MealEstimate({
           {busy
             ? hasPhoto
               ? 'AI가 사진을 분석하는 중…'
-              : 'AI가 메뉴를 추정하는 중…'
+              : 'AI가 영양을 추정하는 중…'
             : ESTIMATE_LABEL}
         </Button>
       )}
-      <p className="text-xs text-muted-foreground">
-        {noQuota
-          ? '오늘 쓸 수 있는 AI 추정 횟수를 다 썼습니다. 직접 적는 것은 그대로 할 수 있습니다.'
-          : busy
-            ? '10초쯤 걸릴 수 있습니다. 끝나면 위 메뉴가 채워집니다.'
-            : estimated
-              ? 'AI 추정값이라 실제와 다를 수 있습니다. 채워진 값은 저장 전에 고칠 수 있습니다.'
-              : !hasPhoto && named.length === 0
-                ? '사진을 올리거나 위에 메뉴 이름을 적으면 AI가 메뉴의 열량·탄단지를 채웁니다.'
-                : !hasPhoto
-                  ? '적어 둔 메뉴 이름으로 AI가 열량·탄단지를 채웁니다. 추정값이라 실제와 다를 수 있습니다.'
-                  : named.length > 0
-                    ? '올린 사진과 적어 둔 메뉴 이름을 AI가 함께 분석해 위 메뉴를 채웁니다. 추정값이라 실제와 다를 수 있습니다.'
-                    : '올린 사진을 AI가 분석해 위 메뉴 이름과 열량·탄단지를 채웁니다. 추정값이라 실제와 다를 수 있습니다.'}
-        {!noQuota && !busy && ai.consented && ai.remainingToday <= REMAINING_NOTICE
-          ? ` 오늘 ${ai.remainingToday}번 더 쓸 수 있습니다.`
-          : null}
-      </p>
+      {helper ? <p className="text-xs text-muted-foreground">{helper}</p> : null}
       <StatusBanner status={status} />
 
       <Dialog open={consentOpen} onClose={() => setConsentOpen(false)} title={ESTIMATE_LABEL}>
