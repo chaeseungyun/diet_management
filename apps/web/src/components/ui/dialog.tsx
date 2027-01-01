@@ -33,7 +33,11 @@ export function Dialog({
   return (
     <dialog
       ref={ref}
-      onClose={onClose}
+      onClose={(e) => {
+        // React 는 close 를 트리 위로 올려 보낸다: 안에 띄운 다른 시트(예: 추가 간식 시트 안의 AI 안내·동의)가
+        // 닫힐 때 바깥 시트까지 닫히지 않게 자기 자신의 닫힘만 받는다
+        if (e.target === e.currentTarget) onClose();
+      }}
       onClick={(e) => {
         if (e.target === ref.current) onClose();
       }}
