@@ -11,7 +11,7 @@ import { AiConsentNotice, ESTIMATE_LABEL } from '@/components/day/meal-estimate'
 
 type AiStatus = Schemas['AiStatusDto'];
 
-/** S-75 AI 사진 추정: 한 번 받는 안내·동의를 여기서 다시 보고 켜고 끈다 (DEC-106·110) */
+/** S-75 AI 추정: 한 번 받는 안내·동의를 여기서 다시 보고 켜고 끈다 (DEC-106·110) */
 export function AiSettings({ initial }: { initial: AiStatus }) {
   const { status, run } = useStatus();
   const [ai, setAi] = useState(initial);
@@ -22,7 +22,7 @@ export function AiSettings({ initial }: { initial: AiStatus }) {
     try {
       const next = await run(
         () => api<AiStatus>('PUT', '/ai/consent', { agreed }),
-        agreed ? 'AI 사진 분석을 켰습니다' : 'AI 사진 분석을 껐습니다',
+        agreed ? 'AI 추정을 켰습니다' : 'AI 추정을 껐습니다',
       );
       setAi(next);
     } catch {
@@ -35,7 +35,7 @@ export function AiSettings({ initial }: { initial: AiStatus }) {
   if (!ai.mealEstimate) {
     return (
       <Card className="p-3 text-sm text-muted-foreground">
-        지금은 AI 사진 분석을 쓸 수 없습니다. 메뉴와 영양은 직접 적을 수 있습니다.
+        지금은 AI 추정을 쓸 수 없습니다. 메뉴와 영양은 직접 적을 수 있습니다.
       </Card>
     );
   }
@@ -52,7 +52,7 @@ export function AiSettings({ initial }: { initial: AiStatus }) {
               <span className="block text-xs text-muted-foreground">
                 {ai.consented
                   ? `오늘 ${ai.remainingToday}번 더 쓸 수 있습니다 (하루 ${ai.dailyLimit}번까지).`
-                  : '식단 외 식사·추가 간식에서 올린 사진을 AI가 분석해 메뉴 이름과 열량·탄단지를 채웁니다.'}
+                  : '식단 외 식사·추가 간식에서 올린 사진이나 적어 둔 메뉴 이름으로 AI가 메뉴와 열량·탄단지를 채웁니다.'}
               </span>
             </span>
             <Button
@@ -70,7 +70,8 @@ export function AiSettings({ initial }: { initial: AiStatus }) {
       <Section title="알아 둘 점">
         <AiConsentNotice showWhereToTurnOff={false} />
         <p className="text-xs text-muted-foreground">
-          끄면 그 뒤로는 사진을 보내지 않습니다. 이미 저장한 기록과 영양 값은 그대로 남습니다.
+          끄면 그 뒤로는 사진과 메뉴 이름을 보내지 않습니다. 이미 저장한 기록과 영양 값은 그대로
+          남습니다.
         </p>
       </Section>
     </>

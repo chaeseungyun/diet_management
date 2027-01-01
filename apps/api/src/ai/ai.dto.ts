@@ -90,7 +90,7 @@ export class EstimatedItemDto {
 export class MealEstimateRequestDto {
   /**
    * `POST /meal-photos` 로 올린 내 사진 id (임시 사진이나 기록에 붙은 사진).
-   * 비우면 hint 만으로 추정한다(이때 hint 필수)
+   * 비우면 글만으로 추정한다(이때 menuNames·hint·previousItems 중 하나는 있어야 한다)
    */
   @ApiProperty({ type: String, isArray: true, format: 'uuid', maxItems: AI_ESTIMATE_MAX_PHOTOS })
   @IsArray()
@@ -98,6 +98,25 @@ export class MealEstimateRequestDto {
   @ArrayUnique()
   @IsUUID(undefined, { each: true })
   photoIds!: string[];
+
+  /**
+   * 사용자가 메뉴 줄에 이름만 적어 둔 메뉴 (DEC-114). 사진이 있으면 함께 보고, 없으면 이 이름만으로 추정한다.
+   * 값을 이미 적은 줄은 보내지 않는다
+   */
+  @ApiPropertyOptional({
+    type: String,
+    isArray: true,
+    maxItems: OUTSIDE_ITEMS_MAX,
+    maxLength: NAME_MAX_LENGTH,
+    example: ['김치찌개', '공깃밥 반 공기'],
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(OUTSIDE_ITEMS_MAX)
+  @IsString({ each: true })
+  @IsNotEmpty({ each: true })
+  @MaxLength(NAME_MAX_LENGTH, { each: true })
+  menuNames?: string[];
 
   /** 덧붙이는 정보("밥은 반만 먹었어요", "둘이 나눠 먹었어요"). 사진보다 우선한다 */
   @ApiPropertyOptional({ maxLength: AI_HINT_MAX_LENGTH })

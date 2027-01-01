@@ -61,8 +61,8 @@ export function DemoGuide() {
         ))}
       </ol>
       <p className="text-[11px] text-muted-foreground">
-        체험 계정에서는 AI 사진 분석과 친구 초대를 쓸 수 없고, 체험 데이터는 카카오 계정으로
-        옮겨지지 않습니다.
+        체험 계정에서는 AI 추정과 친구 초대를 쓸 수 없고, 체험 데이터는 카카오 계정으로 옮겨지지
+        않습니다.
       </p>
     </Card>
   );

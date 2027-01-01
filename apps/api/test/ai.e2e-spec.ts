@@ -257,12 +257,54 @@ describe('phase 6: meal photo AI estimate', () => {
       ]);
     });
 
+    it('estimates from the menu names the user wrote, with or without photos (DEC-114)', async () => {
+      // 글만: 이름은 한 줄로 다듬어 넘기고 공백뿐인 이름은 버린다
+      await estimate(a, {
+        photoIds: [],
+        menuNames: ['  김치찌개 ', '공깃밥\n반 공기', '   '],
+      }).expect(200);
+      expect(fake.calls[0]).toMatchObject({
+        photos: [],
+        menuNames: ['김치찌개', '공깃밥 반 공기'],
+      });
+      expect(fake.calls[0]!.hint).toBeUndefined();
+      expect(mealEstimateTexts(fake.calls[0]!).join('\n')).toContain(
+        '<적어_둔_메뉴>\n- 김치찌개\n- 공깃밥 반 공기\n</적어_둔_메뉴>',
+      );
+
+      // 사진과 함께
+      const photo = await upload(a);
+      await estimate(a, { photoIds: [photo], menuNames: ['돈까스 정식'] }).expect(200);
+      expect(fake.calls[1]!.photos).toHaveLength(1);
+      expect(fake.calls[1]!.menuNames).toEqual(['돈까스 정식']);
+
+      // 사진 없이 설명도 없는 '다시 추정': 지금 폼의 줄만으로 된다
+      await estimate(a, { photoIds: [], previousItems: [STEW, { name: '공깃밥' }] }).expect(200);
+      expect(fake.calls[2]!.menuNames).toBeUndefined();
+      expect(fake.calls[2]!.previousItems).toHaveLength(2);
+
+      // 요청의 모양: 글만 보낸 호출은 사진 0장으로 남는다. 이름은 남기지 않는다
+      const rows = await usages();
+      expect(rows.map((r) => [r.photoCount, r.hasHint, r.isRetry])).toEqual([
+        [0, false, false],
+        [1, false, false],
+        [0, false, true],
+      ]);
+    });
+
     it('validates the request before reserving or calling', async () => {
       const ids = await Promise.all([1, 2, 3].map(() => upload(a)));
       const bad: Record<string, unknown>[] = [
         {},
         { photoIds: [] },
         { photoIds: [], hint: '   ' },
+        { photoIds: [], menuNames: [] },
+        { photoIds: [], menuNames: ['  ', ''] },
+        { photoIds: [], previousItems: [] },
+        { photoIds: [ids[0]], menuNames: '김치찌개' },
+        { photoIds: [ids[0]], menuNames: [5] },
+        { photoIds: [ids[0]], menuNames: ['ㄱ'.repeat(101)] },
+        { photoIds: [ids[0]], menuNames: Array.from({ length: 21 }, () => '밥') },
         { photoIds: 'x' },
         { photoIds: ['not-a-uuid'] },
         { photoIds: [ids[0], ids[0]] },

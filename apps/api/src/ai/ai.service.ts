@@ -72,24 +72,31 @@ export class AiService {
     }
     if (!user.aiConsentAt) throw unprocessable('AI_CONSENT_REQUIRED', 'AI consent is required');
     const hint = body.hint?.trim() || undefined;
-    if (body.photoIds.length === 0 && !hint) {
+    // 이름은 한 줄로 만든다(줄바꿈이 지시문의 목록 모양을 흐트러뜨리지 않게). 공백뿐인 이름은 없는 것으로 본다
+    const menuNames = (body.menuNames ?? [])
+      .map((n) => n.replace(/\s+/g, ' ').trim())
+      .filter((n) => n !== '');
+    const previousItems = body.previousItems?.map((i) => ({
+      name: i.name.trim(),
+      kcal: i.kcal ?? null,
+      carbG: i.carbG ?? null,
+      proteinG: i.proteinG ?? null,
+      fatG: i.fatG ?? null,
+    }));
+    // 사진이 없으면 글이 있어야 한다: 적어 둔 메뉴(DEC-114)나 설명, 다시 추정이면 지금 폼의 줄
+    if (body.photoIds.length === 0 && !hint && menuNames.length === 0 && !previousItems?.length) {
       throw new AppException(
         HttpStatus.UNPROCESSABLE_ENTITY,
         'VALIDATION_FAILED',
-        'hint is required when there is no photo',
-        [{ field: 'hint', rule: 'isNotEmpty' }],
+        'menuNames, hint or previousItems is required when there is no photo',
+        [{ field: 'menuNames', rule: 'arrayNotEmpty' }],
       );
     }
     const input: MealEstimateInput = {
       photos: await this.photos.readForAi(user, body.photoIds, now),
+      ...(menuNames.length > 0 ? { menuNames } : {}),
       hint,
-      previousItems: body.previousItems?.map((i) => ({
-        name: i.name.trim(),
-        kcal: i.kcal ?? null,
-        carbG: i.carbG ?? null,
-        proteinG: i.proteinG ?? null,
-        fatG: i.fatG ?? null,
-      })),
+      previousItems,
     };
 
     const model = this.estimator.model;
@@ -150,7 +157,7 @@ export class AiService {
     }
     // 사용자·사진·설명·결과 내용은 남기지 않는다
     this.log.log(
-      `meal estimate status=${settlement.status === 'succeeded' ? 'ok' : settlement.errorCode} model=${model} photos=${input.photos.length} hint=${hint ? 1 : 0} retry=${input.previousItems?.length ? 1 : 0} in=${settlement.usage?.inputTokens ?? '-'} out=${settlement.usage?.outputTokens ?? '-'} usd=${usd ?? '-'} reserved=${reservedUsd} ms=${ms}`,
+      `meal estimate status=${settlement.status === 'succeeded' ? 'ok' : settlement.errorCode} model=${model} photos=${input.photos.length} names=${menuNames.length} hint=${hint ? 1 : 0} retry=${input.previousItems?.length ? 1 : 0} in=${settlement.usage?.inputTokens ?? '-'} out=${settlement.usage?.outputTokens ?? '-'} usd=${usd ?? '-'} reserved=${reservedUsd} ms=${ms}`,
     );
 
     if (result.kind === 'failed') {

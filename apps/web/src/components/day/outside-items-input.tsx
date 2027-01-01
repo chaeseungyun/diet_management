@@ -105,6 +105,45 @@ function validNumber(s: string): boolean {
   );
 }
 
+/** 이름만 적고 영양 네 칸을 모두 비운 줄: AI 에게 '적어 둔 메뉴' 로 보내는 줄이다 (DEC-114) */
+const isNameOnly = (l: OutsideLine) =>
+  l.name.trim() !== '' && FIELDS.every(([k]) => l[k].trim() === '');
+
+/** 이름만 적어 둔 줄. AI 추정 요청의 menuNames 가 된다 */
+export function outsideLinesNameOnly(lines: OutsideLine[]): OutsideLine[] {
+  return lines.filter(isNameOnly);
+}
+
+/** 값을 적어 둔 줄이 있는가. 사진으로 메뉴를 통째로 바꾸기 전에 묻는 기준이다(이름만 적은 줄은 AI 가 받아 쓴다) */
+export function outsideLinesHaveValues(lines: OutsideLine[]): boolean {
+  return filled(lines).some((l) => !isNameOnly(l));
+}
+
+/**
+ * 사진 없이 이름만으로 추정한 결과를 끼워 넣는다 (DEC-114): 보냈던 줄(sentKeys)의 자리에 결과를 넣고
+ * 값을 적어 둔 줄과 기다리는 사이 새로 적은 줄은 그대로 둔다. 빈 줄은 뺀다
+ */
+export function outsideLinesFillNames(
+  lines: OutsideLine[],
+  sentKeys: ReadonlySet<string>,
+  estimated: OutsideLine[],
+): OutsideLine[] {
+  const kept = lines.filter((l) => !isBlank(l) && !sentKeys.has(l.key));
+  const fill = estimated.slice(0, Math.max(0, OUTSIDE_ITEMS_MAX - kept.length));
+  const out: OutsideLine[] = [];
+  let placed = false;
+  for (const l of lines) {
+    if (isBlank(l)) continue;
+    if (!sentKeys.has(l.key)) out.push(l);
+    else if (!placed) {
+      out.push(...fill);
+      placed = true;
+    }
+  }
+  if (!placed) out.push(...fill);
+  return out;
+}
+
 /** 한 글자라도 적었는가(안내 문구를 처음부터 띄우지 않기 위해) */
 export function outsideLinesTouched(lines: OutsideLine[]): boolean {
   return filled(lines).length > 0;
@@ -216,7 +255,8 @@ export function OutsideItemsInput({
         </Button>
       ) : null}
       <p className="text-xs text-muted-foreground">
-        비운 칸은 &apos;미확인&apos; 으로 남습니다. 메뉴 이름만으로 영양을 자동 계산하지 않습니다.
+        비운 칸은 &apos;미확인&apos; 으로 남습니다. 메뉴 이름만 적어도 영양 값이 저절로 채워지지는
+        않습니다.
       </p>
     </div>
   );

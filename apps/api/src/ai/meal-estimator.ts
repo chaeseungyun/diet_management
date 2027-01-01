@@ -13,7 +13,9 @@ export interface MealEstimatePhoto {
 
 export interface MealEstimateInput {
   photos: MealEstimatePhoto[];
-  /** 사용자가 덧붙인 정보("밥은 반만 먹었어요"). 사진이 없으면 이것만으로 추정한다 */
+  /** 사용자가 메뉴 줄에 이름만 적어 둔 메뉴. 사진이 없으면 이것만으로 추정한다 (DEC-114) */
+  menuNames?: string[];
+  /** 사용자가 덧붙인 정보("밥은 반만 먹었어요") */
   hint?: string;
   /** 다시 추정할 때 지금 폼에 있는 줄 */
   previousItems?: EstimatedItem[];

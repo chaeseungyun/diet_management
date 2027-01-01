@@ -200,7 +200,7 @@ TARGET_DB=diet_restore_test ./scripts/restore.sh backups/diet-<stamp>.sql.gz.age
 
 VM 에서 `docker compose -f deploy/docker-compose.yml --env-file deploy/.env exec -T db psql -U diet -d diet` 로 들어가 실행한다(로컬은 `DATABASE_URL` 의 DB). 모두 합계·비율만 내는 조회다. **남의 메뉴 이름·값을 줄 단위로 들여다보는 조회는 그 사용자의 동의 없이 하지 않는다**(안내 문구는 Anthropic 전송까지만 알린다).
 
-- 날짜별 호출 수·성공·다시 추정·설명 붙인 호출·평균 사진 장수·비용·지연(최근 30일):
+- 날짜별 호출 수·성공·다시 추정·설명 붙인 호출·평균 사진 장수·비용·지연(최근 30일). 사진 없이 메뉴 이름만 보낸 호출(DEC-114)은 `photo_count = 0` 이다:
 
   ```sql
   SELECT (created_at AT TIME ZONE 'Asia/Seoul')::date AS day,
@@ -285,8 +285,8 @@ VM 에서 `docker compose -f deploy/docker-compose.yml --env-file deploy/.env ex
 | 배포 후 오류 | 이미지 태그, 마이그레이션 로그 | 이전 태그로 롤백(§4). 마이그레이션 실패면 복원 시험 DB에서 재현 |
 | 서버 재시작 후 알림 폭주(단계 2) | `notification_deliveries` 의 `status`·`failure_reason` | 설계상 예약 15분이 지난 알림은 보내지 않고 선점된 pending 은 `expired` 로 바뀐다(DEC-074·075). 발생하면 버그로 기록 |
 | 알림이 안 옴 | S-71 테스트 발송 결과, `notification_deliveries.failure_reason`, API 로그 | `gone 410`: 구독 만료 → 기기에서 알림 다시 켜기. `permanent 403`: VAPID 키 불일치(키를 바꿨는지 확인). `no_subscription`: 활성 구독 없음. 기록 자체가 없으면 설정(시각·쓰는 끼니·식단 끼니 여부)과 `NOTIFICATIONS_ENABLED` 확인 |
-| 'AI 사진 분석으로 메뉴 채우기'(AI 추정) 가 실패함(`502 AI_UPSTREAM`) | `docker compose logs api \| grep "meal estimate"` 의 `reason` | `auth`: 키 만료·폐기 → Console 에서 새 키를 발급해 `deploy/.env` 의 `ANTHROPIC_API_KEY` 를 바꾸고 `up -d`. `billing`: 플랜 크레딧 소진 → 다음 달 갱신까지 기능이 멈춘다(자동 충전은 켜지 않는다, DEC-108). `timeout`·`upstream`·`rate_limit`: 공급자 쪽 문제, 잠시 뒤 다시. `bad_request`: 요청 형식 문제 → 버그로 기록. 어느 경우든 직접 입력은 그대로 된다 |
-| 'AI 사진 분석으로 메뉴 채우기'(AI 추정) 가 한도로 막힘(`422 AI_BUDGET_EXCEEDED`) | 정리 로그의 `ai=…monthUsd`, `SELECT status, error_code, count(*), sum(cost_usd) FROM ai_usages WHERE created_at >= date_trunc('month', now() AT TIME ZONE 'Asia/Seoul') AT TIME ZONE 'Asia/Seoul' GROUP BY 1, 2` | 실제 사용이 많은 것이면 `AI_MONTHLY_BUDGET_USD` 를 올릴지 판단(크레딧 $100 안에서). `timeout`·`abandoned` 가 많으면 실제보다 크게 잡힌 것이다(응답을 받지 못한 호출은 예약액 전부를 비용으로 본다) → 원인을 먼저 본다 |
+| 'AI로 메뉴 채우기'(AI 추정) 가 실패함(`502 AI_UPSTREAM`) | `docker compose logs api \| grep "meal estimate"` 의 `reason` | `auth`: 키 만료·폐기 → Console 에서 새 키를 발급해 `deploy/.env` 의 `ANTHROPIC_API_KEY` 를 바꾸고 `up -d`. `billing`: 플랜 크레딧 소진 → 다음 달 갱신까지 기능이 멈춘다(자동 충전은 켜지 않는다, DEC-108). `timeout`·`upstream`·`rate_limit`: 공급자 쪽 문제, 잠시 뒤 다시. `bad_request`: 요청 형식 문제 → 버그로 기록. 어느 경우든 직접 입력은 그대로 된다 |
+| 'AI로 메뉴 채우기'(AI 추정) 가 한도로 막힘(`422 AI_BUDGET_EXCEEDED`) | 정리 로그의 `ai=…monthUsd`, `SELECT status, error_code, count(*), sum(cost_usd) FROM ai_usages WHERE created_at >= date_trunc('month', now() AT TIME ZONE 'Asia/Seoul') AT TIME ZONE 'Asia/Seoul' GROUP BY 1, 2` | 실제 사용이 많은 것이면 `AI_MONTHLY_BUDGET_USD` 를 올릴지 판단(크레딧 $100 안에서). `timeout`·`abandoned` 가 많으면 실제보다 크게 잡힌 것이다(응답을 받지 못한 호출은 예약액 전부를 비용으로 본다) → 원인을 먼저 본다 |
 
 ## 9. 비용·도메인 (NFR-06)
 

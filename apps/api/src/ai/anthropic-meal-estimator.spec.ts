@@ -132,6 +132,22 @@ describe('AnthropicMealEstimator (DEC-108)', () => {
     );
   });
 
+  it('lists the menu names the user wrote, before the note (DEC-114)', () => {
+    expect(mealEstimateRequestText({ photos: [], menuNames: ['김치찌개', '공깃밥 반 공기'] })).toBe(
+      '사진은 없습니다.\n\n<적어_둔_메뉴>\n- 김치찌개\n- 공깃밥 반 공기\n</적어_둔_메뉴>\n\n이 식사의 메뉴 줄을 추정해 주세요.',
+    );
+    const both = mealEstimateRequestText({
+      photos: [photo('one')],
+      menuNames: ['돈까스 정식'],
+      hint: '둘이 나눠 먹었어요',
+    });
+    expect(both).not.toContain('사진은 없습니다');
+    expect(both.indexOf('<적어_둔_메뉴>')).toBeLessThan(both.indexOf('<사용자_설명>'));
+    expect(mealEstimateRequestText({ photos: [photo('one')], menuNames: [] })).toBe(
+      '이 식사의 메뉴 줄을 추정해 주세요.',
+    );
+  });
+
   it('counts cache tokens as input when the provider reports them', async () => {
     const create = jest.fn().mockResolvedValue(
       message({

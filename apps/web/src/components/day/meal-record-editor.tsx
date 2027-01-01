@@ -342,7 +342,7 @@ export function MealRecordEditor({
   }
 
   const totals = record.nutrition;
-  // 사진 영역. 식단 외 식사에서는 AI 추정 버튼이 바로 아래 오도록 메뉴 위에, 내 식품에서는 맨 아래에 둔다.
+  // 사진 영역. 식단 외 식사에서는 맨 위에(사진 → 메뉴 → AI 로 채우기, DEC-114), 내 식품에서는 맨 아래에 둔다.
   // key 가 같아 유형을 바꿔 자리가 옮겨져도 올리는 중인 사진(컴포넌트 상태)이 유지된다
   const photoSection = (
     <div
@@ -601,6 +601,9 @@ export function MealRecordEditor({
 
             {kind === 'outside' ? photoSection : null}
             {kind === 'outside' ? (
+              <OutsideItemsInput lines={lines} onChange={setLines} idPrefix="o" />
+            ) : null}
+            {kind === 'outside' ? (
               <MealEstimate
                 photos={photos}
                 lines={lines}
@@ -608,9 +611,6 @@ export function MealRecordEditor({
                 disabled={saving || uploading}
                 onBusy={setEstimating}
               />
-            ) : null}
-            {kind === 'outside' ? (
-              <OutsideItemsInput lines={lines} onChange={setLines} idPrefix="o" />
             ) : null}
 
             <div className="flex items-center justify-between">

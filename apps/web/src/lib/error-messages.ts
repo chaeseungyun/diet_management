@@ -51,13 +51,14 @@ export const ERROR_MESSAGES = {
   PHOTO_STORAGE_FULL:
     '사진 저장 공간이 가득 차서 지금은 올릴 수 없습니다. 기록은 사진 없이 저장할 수 있습니다.',
 
-  AI_UNAVAILABLE: '지금은 AI 사진 분석을 쓸 수 없습니다. 직접 적는 것은 그대로 할 수 있습니다.',
-  AI_CONSENT_REQUIRED: 'AI 사진 분석을 쓰려면 먼저 AI 사용에 동의해 주세요.',
-  AI_DAILY_LIMIT: '오늘은 AI 사진 분석을 더 쓸 수 없습니다. 직접 적는 것은 그대로 할 수 있습니다.',
+  AI_UNAVAILABLE: '지금은 AI 추정을 쓸 수 없습니다. 직접 적는 것은 그대로 할 수 있습니다.',
+  AI_CONSENT_REQUIRED: 'AI 추정을 쓰려면 먼저 AI 사용에 동의해 주세요.',
+  AI_DAILY_LIMIT: '오늘은 AI 추정을 더 쓸 수 없습니다. 직접 적는 것은 그대로 할 수 있습니다.',
   AI_BUDGET_EXCEEDED:
-    '이번 달에는 AI 사진 분석을 더 쓸 수 없습니다. 직접 적는 것은 그대로 할 수 있습니다.',
+    '이번 달에는 AI 추정을 더 쓸 수 없습니다. 직접 적는 것은 그대로 할 수 있습니다.',
   AI_UPSTREAM: 'AI가 사진을 분석하지 못했습니다. 잠시 뒤 다시 하거나 직접 적어 주세요.',
-  MEAL_PHOTO_UNREADABLE: '사진에서 음식을 찾지 못했습니다. 다른 사진으로 하거나 직접 적어 주세요.',
+  MEAL_PHOTO_UNREADABLE:
+    '사진이나 적어 둔 메뉴에서 음식을 찾지 못했습니다. 다른 사진으로 하거나 직접 적어 주세요.',
 
   FRIEND_INVITE_OWN: '내가 만든 초대 링크입니다. 친구에게 보내 주세요.',
   FRIEND_ALREADY: '이미 친구입니다.',

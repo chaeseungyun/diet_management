@@ -218,20 +218,18 @@ export function ExtrasPanel({
         </div>
         {outside ? photoSection : null}
         {outside ? (
-          <MealEstimate
-            photos={photos}
-            lines={lines}
-            onFill={setLines}
-            disabled={uploading || saving}
-            onBusy={setEstimating}
-          />
-        ) : null}
-        {outside ? (
           <>
             <OutsideItemsInput lines={lines} onChange={setLines} idPrefix="extra" />
             {outsideLinesTouched(lines) && outsideLinesProblem(lines) ? (
               <p className="text-xs text-destructive">{outsideLinesProblem(lines)}</p>
             ) : null}
+            <MealEstimate
+              photos={photos}
+              lines={lines}
+              onFill={setLines}
+              disabled={uploading || saving}
+              onBusy={setEstimating}
+            />
           </>
         ) : product ? (
           <>

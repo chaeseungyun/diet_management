@@ -186,9 +186,10 @@ DEC-080 계산 규칙(2026-11-12): 소진일 = 필요량을 채우지 못하는 
 | --- | --- | --- |
 | `GET /ai/status` | `{ mealEstimate, consented, consentedAt, dailyLimit, remainingToday }` | **구현(2026-12-21)**. 서버에 키가 없으면 `mealEstimate=false`·`remainingToday=0`(버튼을 보이지 않는다) |
 | `PUT /ai/consent` | `{ agreed }` 동의·철회. 응답은 `GET /ai/status` 와 같다 | **구현**. 처음 동의한 시각을 유지. 철회해도 저장한 기록은 그대로 |
-| `POST /ai/meal-estimate` | `{ photoIds[0..5], hint?(≤200자), previousItems?[≤20] }` → `200 { items[{name, kcal, carbG, proteinG, fatG}], remainingToday }`. 사진이 없으면 `hint` 필수 | **구현**. **저장하지 않는다**(초안, 사용자가 기록을 저장해야 기록이 된다). `503 AI_UNAVAILABLE`, `422 AI_CONSENT_REQUIRED`·`AI_DAILY_LIMIT`·`AI_BUDGET_EXCEEDED`·`MEAL_PHOTO_UNREADABLE`, `502 AI_UPSTREAM`. 남의·지운·만료된 사진은 `404`(D-06). 멱등 키 없음 |
+| `POST /ai/meal-estimate` | `{ photoIds[0..5], menuNames?[≤20], hint?(≤200자), previousItems?[≤20] }` → `200 { items[{name, kcal, carbG, proteinG, fatG}], remainingToday }`. 사진이 없으면 `menuNames`·`hint`·`previousItems` 중 하나 필수(DEC-114) | **구현**. **저장하지 않는다**(초안, 사용자가 기록을 저장해야 기록이 된다). `503 AI_UNAVAILABLE`, `422 AI_CONSENT_REQUIRED`·`AI_DAILY_LIMIT`·`AI_BUDGET_EXCEEDED`·`MEAL_PHOTO_UNREADABLE`, `502 AI_UPSTREAM`. 남의·지운·만료된 사진은 `404`(D-06). 멱등 키 없음 |
 
 - 값이 null 인 칸은 모델이 추정하지 못한 것이다(미상). 서버는 채우지 않는다.
+- `menuNames` 는 사용자가 메뉴 줄에 이름만 적어 둔 메뉴다(DEC-114). 사진과 함께, 또는 사진 없이 이 이름만으로 추정한다. 저장하지 않고 `ai_usages` 에도 남기지 않는다.
 - `previousItems` 는 '다시 추정' 때 지금 폼의 줄이다. 모델이 `hint` 에 맞춰 전체 줄을 다시 만든다.
 - 초안을 저장할 때 웹은 `outsideItems[]` 의 줄에 `source: 'ai_estimate'` 를, 사용자가 고친 줄에는 `aiEdited: true` 를 싣는다(§8). 서버는 적어 둘 뿐이고 합계·통계·완료 판정은 출처와 무관하다. 소유자 응답 `outsideItems[].source`·`aiEdited` 로 돌려주며 친구 응답에는 없다.
 - AI 가 처음 준 이름과 값은 `aiOriginal` 로 함께 싣는다(DEC-111). 서버는 `source` 가 있는 줄에서만 저장하고(`ai_name`·`ai_kcal`…), 이 값이 오면 `aiEdited` 를 화면 값 대신 "지금 줄이 원래 값과 다른가"로 정한다(고쳤다가 되돌린 줄은 false). 소유자 응답 `outsideItems[].aiOriginal`(없으면 null)로 돌려주고, 웹은 다시 저장할 때 그대로 돌려보낸다. 친구 응답에는 없다.

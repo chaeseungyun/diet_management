@@ -2725,9 +2725,18 @@ export interface components {
         MealEstimateRequestDto: {
             /**
              * @description `POST /meal-photos` 로 올린 내 사진 id (임시 사진이나 기록에 붙은 사진).
-             *     비우면 hint 만으로 추정한다(이때 hint 필수)
+             *     비우면 글만으로 추정한다(이때 menuNames·hint·previousItems 중 하나는 있어야 한다)
              */
             photoIds: string[];
+            /**
+             * @description 사용자가 메뉴 줄에 이름만 적어 둔 메뉴 (DEC-114). 사진이 있으면 함께 보고, 없으면 이 이름만으로 추정한다.
+             *     값을 이미 적은 줄은 보내지 않는다
+             * @example [
+             *       "김치찌개",
+             *       "공깃밥 반 공기"
+             *     ]
+             */
+            menuNames?: string[];
             /** @description 덧붙이는 정보("밥은 반만 먹었어요", "둘이 나눠 먹었어요"). 사진보다 우선한다 */
             hint?: string;
             /** @description '다시 추정' 일 때 지금 폼에 있는 줄. 모델이 이 결과를 고쳐서 전체를 다시 만든다 */

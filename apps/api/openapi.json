@@ -7809,13 +7809,26 @@
         "type": "object",
         "properties": {
           "photoIds": {
-            "description": "`POST /meal-photos` 로 올린 내 사진 id (임시 사진이나 기록에 붙은 사진).\n비우면 hint 만으로 추정한다(이때 hint 필수)",
+            "description": "`POST /meal-photos` 로 올린 내 사진 id (임시 사진이나 기록에 붙은 사진).\n비우면 글만으로 추정한다(이때 menuNames·hint·previousItems 중 하나는 있어야 한다)",
             "uniqueItems": true,
             "maxItems": 5,
             "type": "array",
             "items": {
               "type": "string",
               "format": "uuid"
+            }
+          },
+          "menuNames": {
+            "description": "사용자가 메뉴 줄에 이름만 적어 둔 메뉴 (DEC-114). 사진이 있으면 함께 보고, 없으면 이 이름만으로 추정한다.\n값을 이미 적은 줄은 보내지 않는다",
+            "maxItems": 20,
+            "example": [
+              "김치찌개",
+              "공깃밥 반 공기"
+            ],
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 100
             }
           },
           "hint": {

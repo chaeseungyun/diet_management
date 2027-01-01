@@ -23,7 +23,7 @@ export default async function SettingsPage() {
     ['/weight', '체중', '추이·평균·목표까지'],
     ['/settings/notifications', '알림', '끼니별 알림 시각·재알림·이 기기 알림 켜기'],
     ...(ai?.mealEstimate
-      ? ([['/settings/ai', 'AI 사진 추정', 'AI 사진 분석으로 메뉴·영양 채우기 켜고 끄기']] as [
+      ? ([['/settings/ai', 'AI 추정', 'AI로 메뉴·영양 채우기 켜고 끄기']] as [
           string,
           string,
           string,
