@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Sparkles } from 'lucide-react';
+import { Sparkles, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { AI_ESTIMATE_MAX_PHOTOS, AI_HINT_MAX_LENGTH } from '@diet/shared';
 import type { Schemas } from '@/lib/api';
@@ -29,6 +29,18 @@ type EstimateResponse = Schemas['MealEstimateResponseDto'];
  * 이미 적어 둔 메뉴를 다시 채운다고 읽혔다). 무엇을 보내는지는 버튼이 눌리는지로 보인다
  */
 export const ESTIMATE_LABEL = 'AI로 영양 추정';
+
+/**
+ * 새 기능 알림 말풍선을 이 기기에서 닫았거나 이름만으로 한 번 써 봤다는 표시 (DEC-116).
+ * 기기별 편의 설정이라 서버에 두지 않는다 (설치 안내 띠와 같다, DEC-073)
+ */
+const NAMES_PROMO_KEY = 'ai-names-promo-seen';
+
+/**
+ * 새 기능 알림은 내놓은 날부터 사흘(2027-01-01~03)만 보인다. 그 뒤에 오는 사람에게는 새 소식이 아니다 (DEC-116).
+ * 이 시각이 지나면 말풍선과 관련 코드는 걷어 내도 된다
+ */
+const NAMES_PROMO_UNTIL = Date.parse('2027-01-04T00:00:00+09:00');
 
 /** 남은 횟수가 이만큼 이하일 때만 알려 준다 */
 const REMAINING_NOTICE = 3;
@@ -64,6 +76,7 @@ export function AiConsentNotice({ showWhereToTurnOff = true }: { showWhereToTurn
  * 메뉴 줄 아래에 둔다(사진 → 메뉴 → 이 버튼). 이 화면의 다른 문구에 맞춰 습니다체로 쓴다.
  * 설명 문장은 평소에 두지 않는다 (DEC-115): 보낼 것이 없어 눌리지 않을 때, 오늘 횟수를 다 썼거나 얼마 남지 않았을 때만 한 줄.
  * 추정값이라는 안내는 처음 한 번의 안내·동의 시트가 맡는다 (DEC-106).
+ * 예외 하나: 이름만 적어도 된다는 새 기능 알림 말풍선을 버튼 옆에 둔다. 닫거나 이름만으로 한 번 쓰면 이 기기에서 다시 보이지 않고, 내놓은 지 사흘이 지나면 누구에게도 보이지 않는다 (DEC-116).
  * 결과는 폼에만 들어가고, 사용자가 확인한 뒤 기록을 저장해야 기록이 된다.
  * 서버에 기능이 꺼져 있으면(`GET /ai/status` 의 mealEstimate=false) 아무것도 그리지 않는다.
  */
@@ -92,7 +105,17 @@ export function MealEstimate({
   const [hint, setHint] = useState('');
   const [consentOpen, setConsentOpen] = useState(false);
   const [replaceOpen, setReplaceOpen] = useState(false);
+  // 새 기능 알림 말풍선. 기간이 지났거나, 저장소를 읽기 전과 읽지 못할 때는 보이지 않는다(닫은 것을 기억하지 못하면 매번 뜬다)
+  const [promo, setPromo] = useState(false);
   const alive = useRef(true);
+
+  useEffect(() => {
+    try {
+      setPromo(Date.now() < NAMES_PROMO_UNTIL && localStorage.getItem(NAMES_PROMO_KEY) !== '1');
+    } catch {
+      setPromo(false);
+    }
+  }, []);
 
   useEffect(() => {
     alive.current = true;
@@ -124,6 +147,15 @@ export function MealEstimate({
     ? !hasPhoto && previous.length === 0 && hint.trim() === ''
     : !hasPhoto && named.length === 0;
   const noQuota = ai.consented && ai.remainingToday <= 0;
+
+  function closePromo() {
+    setPromo(false);
+    try {
+      localStorage.setItem(NAMES_PROMO_KEY, '1');
+    } catch {
+      // 저장이 막혀 있으면 이번에만 닫는다
+    }
+  }
 
   function setBusy(b: boolean) {
     setBusyState(b);
@@ -157,6 +189,8 @@ export function MealEstimate({
         const sent = new Set(named.map((l) => l.key));
         onFill((current) => outsideLinesFillNames(current, sent, drafts));
       }
+      // 이름만으로 써 봤으면 알림은 할 일을 다 했다
+      if (!estimated && !hasPhoto) closePromo();
       setEstimated(true);
       setHint('');
       setAi((cur) => (cur ? { ...cur, remainingToday: res.remainingToday } : cur));
@@ -226,13 +260,16 @@ export function MealEstimate({
   // 버튼은 비활성이지만 흐려지면 움직임이 묻히므로 불투명도를 되돌린다
   const buttonClass = cn('self-start', busy && 'ai-busy disabled:opacity-100');
   const icon = <Sparkles className={cn('size-4 text-primary', busy && 'ai-twinkle')} />;
+  // 새 기능 알림은 처음 채우기 전에만, 쓸 수 있는 날에만 보인다 (DEC-116)
+  const showPromo = promo && !estimated && !busy && !noQuota;
   // 버튼 아래 한 줄은 눌리지 않는 이유와 남은 횟수뿐이다. 눌리는 동안·분석 중·채운 뒤에는 비운다 (DEC-115)
+  // 말풍선이 보이는 동안에는 같은 말을 두 번 하지 않는다
   const helper = busy
     ? null
     : noQuota
       ? '오늘 쓸 수 있는 AI 추정 횟수를 다 썼습니다.'
       : [
-          nothingToSend ? '사진을 올리거나 메뉴 이름을 적으면 쓸 수 있습니다.' : null,
+          nothingToSend && !showPromo ? '사진을 올리거나 메뉴 이름을 적으면 쓸 수 있습니다.' : null,
           ai.consented && ai.remainingToday <= REMAINING_NOTICE
             ? `오늘 ${ai.remainingToday}번 더 쓸 수 있습니다.`
             : null,
@@ -260,14 +297,44 @@ export function MealEstimate({
           </Button>
         </>
       ) : (
-        <Button variant="outline" className={buttonClass} disabled={blocked} onClick={start}>
-          {icon}
-          {busy
-            ? hasPhoto
-              ? 'AI가 사진을 분석하는 중…'
-              : 'AI가 영양을 추정하는 중…'
-            : ESTIMATE_LABEL}
-        </Button>
+        <div className="flex items-center gap-2.5">
+          <Button
+            variant="outline"
+            className={cn('shrink-0', busy && 'ai-busy disabled:opacity-100')}
+            disabled={blocked}
+            onClick={start}
+          >
+            {icon}
+            {busy
+              ? hasPhoto
+                ? 'AI가 사진을 분석하는 중…'
+                : 'AI가 영양을 추정하는 중…'
+              : ESTIMATE_LABEL}
+          </Button>
+          {showPromo ? (
+            <div
+              role="note"
+              className="relative flex min-w-0 items-center gap-1 rounded-lg bg-primary py-1.5 pl-2.5 pr-1 text-xs text-primary-foreground"
+            >
+              {/* 버튼을 가리키는 꼬리 */}
+              <span
+                aria-hidden
+                className="absolute -left-1 top-1/2 size-2 -translate-y-1/2 rotate-45 bg-primary"
+              />
+              <span className="min-w-0 text-balance break-keep">
+                이제 메뉴 이름만 적어도 됩니다
+              </span>
+              <button
+                type="button"
+                aria-label="새 기능 알림 닫기"
+                className="shrink-0 rounded-md p-1.5 hover:bg-primary-foreground/15"
+                onClick={closePromo}
+              >
+                <X className="size-3.5" />
+              </button>
+            </div>
+          ) : null}
+        </div>
       )}
       {helper ? <p className="text-xs text-muted-foreground">{helper}</p> : null}
       <StatusBanner status={status} />
